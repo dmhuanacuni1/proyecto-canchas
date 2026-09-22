@@ -11,3 +11,5 @@ __pycache__/
 .env.local
 config/correo.env
 auth/config/correo.env
+# Comprobantes subidos (generados en runtime)
+uploads/

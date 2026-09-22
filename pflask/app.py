@@ -1,4 +1,5 @@
 import os
+
 from decimal import Decimal, InvalidOperation
 
 from dotenv import load_dotenv
@@ -8,6 +9,8 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.exc import IntegrityError
 
 from extensions import db
+
+from auth.models import Administrador
 
 load_dotenv()
 
@@ -180,24 +183,7 @@ def obtener_administrador(id_administrador):
     return administrador
 
 
-# ==========================================================
-# MODELO MÍNIMO DE ADMINISTRADOR
-# Necesario porque cancha.id_administrador es FK NOT NULL.
-# No se implementan rutas de administración de usuarios.
-# ==========================================================
 
-class Administrador(db.Model):
-    __tablename__ = "administrador"
-
-    id_administrador = db.Column(db.Integer, primary_key=True)
-    nivel_acceso = db.Column(db.String(30), nullable=False)
-    fecha_designado = db.Column(db.Date, nullable=False)
-    area_responsabilidad = db.Column(db.String(100))
-    id_usuario = db.Column(
-        db.Integer,
-        db.ForeignKey("usuario.id_usuario"),
-        nullable=False,
-    )
 
 
 # ==========================================================
@@ -992,8 +978,13 @@ def cambiar_estado_cancha(id_cancha):
 # ==========================================================
 
 # Ver auth/LEEME.txt
+# Ver auth/LEEME.txt
 from auth import register_auth
 register_auth(app)
+
+# Módulo de pagos
+from pagos import register_pagos
+register_pagos(app)
 
 
 if __name__ == "__main__":
