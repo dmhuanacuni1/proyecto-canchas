@@ -1,8 +1,7 @@
 import os
-<<<<<<< HEAD
 import threading
 import time
-=======
+
 
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta
