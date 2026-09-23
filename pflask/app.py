@@ -283,14 +283,7 @@ class Administrador(db.Model):
 # RUTA DE INICIO
 # ==========================================================
 
-<<<<<<< HEAD
-=======
     return administrador
-
-
-
-
-
 # ==========================================================
 # RUTA DE INICIO
 # ==========================================================
@@ -1028,7 +1021,6 @@ def admin_editar_cancha(id_cancha):
         return jsonify({"error": f"Error al editar cancha: {str(e)}"}), 500
 
 
-<<<<<<< HEAD
 @app.route("/api/admin/canchas/<int:id_cancha>", methods=["DELETE"])
 def admin_eliminar_cancha(id_cancha):
     cancha = Cancha.query.get(id_cancha)
@@ -1051,9 +1043,7 @@ def admin_eliminar_cancha(id_cancha):
 # EJECUCIÓN
 # ==========================================================
 
-=======
-# Ver auth/LEEME.txt
-# Ver auth/LEEME.txt
+
 from auth import register_auth
 register_auth(app)
 
