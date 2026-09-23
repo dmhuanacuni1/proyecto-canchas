@@ -157,6 +157,12 @@ const DashboardPage = () => {
           >
             👥 Gestionar Usuarios
           </button>
+          <button
+            onClick={() => navigate('/reportes')}
+            style={{ padding: '12px 24px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '16px' }}
+          >
+            📊 Generar Reportes
+          </button>
         </>
       )}
     </div>

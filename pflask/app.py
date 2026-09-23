@@ -1048,6 +1048,12 @@ def admin_eliminar_cancha(id_cancha):
 from auth import register_auth
 register_auth(app)
 
+# ============================================================
+# REPORTES
+# ============================================================
+from reportes import reportes_bp
+app.register_blueprint(reportes_bp)
+
 
 # ============================================================
 # EJECUCIÓN
