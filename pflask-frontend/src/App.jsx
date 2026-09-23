@@ -56,7 +56,6 @@ function App() {
         }
       />
 
-      <Route path="/pagos/nuevo" element={<PagoNuevoPage />} />
 
       <Route
         path="/pagos/nuevo"
