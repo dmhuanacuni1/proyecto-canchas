@@ -24,7 +24,7 @@ function MisReservasPage() {
     setCargando(true);
     api
       .get<Reserva[]>("/reservas/historial")
-      .then((res) => setReservas(res.data))
+      .then((res: any) => setReservas(res.data))
       .catch(() => setError("Error al cargar el historial de reservas."))
       .finally(() => setCargando(false));
   };

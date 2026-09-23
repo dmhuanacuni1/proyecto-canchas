@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import type { Evento } from "../types/evento.types";
 import { EventoCard } from "../components/eventos/EventoCard";
 import { EventoDetalleModal } from "../components/eventos/EventoDetalleModal";
@@ -13,6 +14,7 @@ interface UsuarioEventosPageProps {
 }
 
 export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => {
+  const navigate = useNavigate();
   const hookData = useEventos();
 
   const eventos = props.eventos ?? hookData.eventos;
@@ -23,9 +25,8 @@ export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => 
     useState<Evento | null>(null);
 
   const [modalAbierto, setModalAbierto] = useState(false);
-
-  const [filtroTipo, setFiltroTipo] =
-    useState<string>("todos");
+  const [filtroTipo, setFiltroTipo] = useState<string>("todos");
+  const [filtroEstado, setFiltroEstado] = useState<string>("todos");
 
   const tiposUnicos = Array.from(
     new Set(
@@ -35,12 +36,11 @@ export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => 
     )
   ) as string[];
 
-  const eventosFiltrados = eventos.filter((evento) => {
-    if (filtroTipo === "todos") {
-      return true;
-    }
-
-    return evento.tipo_evento === filtroTipo;
+  const eventosFiltrados = eventos.filter((e) => {
+    const cumpleTipo = filtroTipo === "todos" || e.tipo_evento === filtroTipo;
+    const estadoVisual = (e.estado || e.estado_evento || "Programado").toLowerCase();
+    const cumpleEstado = filtroEstado === "todos" || estadoVisual === filtroEstado.toLowerCase();
+    return cumpleTipo && cumpleEstado;
   });
 
   const handleVerDetalles = (evento: Evento) => {
@@ -51,6 +51,10 @@ export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => 
   const handleCerrarModal = () => {
     setModalAbierto(false);
     setEventoSeleccionado(null);
+  };
+
+  const handleEditarDesdeDetalle = () => {
+    navigate("/admin/eventos");
   };
 
   return (
@@ -105,26 +109,38 @@ export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => 
             </p>
           </div>
 
-          {tiposUnicos.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                gap: "8px",
-                alignItems: "center",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "14px",
-                  color: "var(--color-text-dim)",
-                }}
-              >
-                Filtrar por:
-              </span>
+          <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
+            {tiposUnicos.length > 0 && (
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <span style={{ fontSize: "14px", color: "var(--color-text-dim)" }}>Tipo:</span>
+                <select
+                  value={filtroTipo}
+                  onChange={(e) => setFiltroTipo(e.target.value)}
+                  style={{
+                    backgroundColor: "var(--color-bg-elevated)",
+                    color: "var(--color-text)",
+                    border: "1px solid var(--color-border)",
+                    borderRadius: "6px",
+                    padding: "8px 12px",
+                    fontSize: "14px",
+                    cursor: "pointer",
+                  }}
+                >
+                  <option value="todos">Todos los tipos</option>
+                  {tiposUnicos.map((tipo) => (
+                    <option key={tipo} value={tipo}>
+                      {tipo}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <span style={{ fontSize: "14px", color: "var(--color-text-dim)" }}>Estado:</span>
               <select
-                value={filtroTipo}
-                onChange={(e) => setFiltroTipo(e.target.value)}
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
                 style={{
                   backgroundColor: "var(--color-bg-elevated)",
                   color: "var(--color-text)",
@@ -135,21 +151,14 @@ export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => 
                   cursor: "pointer",
                 }}
               >
-                <option value="todos">
-                  Todos los tipos
-                </option>
-
-                {tiposUnicos.map((tipo) => (
-                  <option
-                    key={tipo}
-                    value={tipo}
-                  >
-                    {tipo}
-                  </option>
-                ))}
+                <option value="todos">Todos los estados</option>
+                <option value="programado">Programados</option>
+                <option value="en curso">En curso</option>
+                <option value="finalizado">Finalizados</option>
+                <option value="cancelado">Cancelados</option>
               </select>
             </div>
-          )}
+          </div>
         </section>
 
         {loading && (
@@ -190,7 +199,7 @@ export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => 
                 color: "var(--color-text-dim)",
               }}
             >
-              No hay eventos registrados en este momento.
+              No se encontraron eventos con los filtros seleccionados.
             </div>
           )}
 
@@ -219,6 +228,11 @@ export const UsuarioEventosPage: React.FC<UsuarioEventosPageProps> = (props) => 
           evento={eventoSeleccionado}
           isOpen={modalAbierto}
           onClose={handleCerrarModal}
+          onEditar={handleEditarDesdeDetalle}
+          onCancelar={async (id) => {
+            await hookData.cancelarEvento(id);
+            setEventoSeleccionado((prev) => (prev ? { ...prev, estado_evento: "Cancelado", estado: "Cancelado" } : null));
+          }}
         />
       </div>
     </div>

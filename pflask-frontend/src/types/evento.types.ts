@@ -10,6 +10,8 @@ export interface Evento {
   descripcion?: string;
   id_cancha: number;
   nombre_cancha?: string;
+  estado_evento?: string; // 'Programado' | 'Cancelado'
+  estado?: string;        // 'Programado' | 'En curso' | 'Finalizado' | 'Cancelado'
 }
 
 export interface CreateEventoDTO {
@@ -24,4 +26,14 @@ export interface CreateEventoDTO {
   id_cancha: number;
 }
 
-export interface UpdateEventoDTO extends Partial<CreateEventoDTO> {}
+export interface UpdateEventoDTO extends Partial<CreateEventoDTO> {
+  estado_evento?: string;
+}
+
+export interface CanchaOpcion {
+  id_cancha: number;
+  nombre_cancha: string;
+  tipo_deporte?: string;
+  ubicacion?: string;
+  estado?: string;
+}

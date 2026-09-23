@@ -19,7 +19,7 @@ function CanchasPage() {
   useEffect(() => {
     api
       .get<Cancha[]>("/canchas")
-      .then((res) => setCanchas(res.data))
+      .then((res: any) => setCanchas(res.data))
       .catch(() => setError("No se pudo conectar con el backend. ¿Está corriendo Flask?"))
       .finally(() => setCargando(false));
   }, []);

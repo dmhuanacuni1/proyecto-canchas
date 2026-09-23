@@ -34,6 +34,11 @@ export const useEventos = () => {
     await fetchEventos();
   };
 
+  const cancelarEvento = async (id: number) => {
+    await eventoService.cancelar(id);
+    await fetchEventos();
+  };
+
   const eliminarEvento = async (id: number) => {
     await eventoService.delete(id);
     await fetchEventos();
@@ -46,6 +51,7 @@ export const useEventos = () => {
     refetch: fetchEventos,
     crearEvento,
     actualizarEvento,
+    cancelarEvento,
     eliminarEvento,
   };
 };

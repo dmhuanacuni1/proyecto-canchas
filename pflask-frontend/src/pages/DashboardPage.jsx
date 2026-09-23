@@ -157,7 +157,6 @@ const DashboardPage = () => {
         >
           Ver Catálogo de Eventos
         </button>
-
         {/* CLIENTE */}
         {(user?.role === "cliente" || user?.role === "user") && (
           <button
@@ -178,20 +177,36 @@ const DashboardPage = () => {
 
         {/* EMPLEADO */}
         {user?.role === "empleado" && (
-          <button
-            onClick={() => navigate("/reservas")}
-            style={{
-              padding: "12px 24px",
-              backgroundColor: "#6366F1",
-              color: "white",
-              border: "none",
-              borderRadius: "6px",
-              cursor: "pointer",
-              fontSize: "16px",
-            }}
-          >
-            Gestionar Reservas
-          </button>
+          <>
+            <button
+              onClick={() => navigate("/reservas")}
+              style={{
+                padding: "12px 24px",
+                backgroundColor: "#6366F1",
+                color: "white",
+                border: "none",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "16px",
+              }}
+            >
+              Gestionar Reservas
+            </button>
+            <button
+              onClick={() => navigate("/admin/eventos")}
+              style={{
+                padding: "12px 24px",
+                backgroundColor: "#6366F1",
+                color: "white",
+                border: "none",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "16px",
+              }}
+            >
+              Gestión de Eventos
+            </button>
+          </>
         )}
 
         {/* ADMINISTRADOR */}

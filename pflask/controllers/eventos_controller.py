@@ -67,6 +67,17 @@ def update_evento(id_evento):
     except Exception as ex:
         return jsonify({"error": "Error al actualizar el evento", "detalle": str(ex)}), 500
 
+@eventos_bp.route("/<int:id_evento>/cancelar", methods=["PATCH"])
+@require_auth(roles=["administrador", "empleado"])
+def cancelar_evento(id_evento):
+    try:
+        evento_cancelado = EventosService.cancelar_evento(id_evento)
+        if not evento_cancelado:
+            return jsonify({"error": "Evento no encontrado"}), 404
+        return jsonify(evento_cancelado.to_dict()), 200
+    except Exception as ex:
+        return jsonify({"error": "Error al cancelar el evento", "detalle": str(ex)}), 500
+
 @eventos_bp.route("/<int:id_evento>", methods=["DELETE"])
 @require_auth(roles=["administrador"])
 def delete_evento(id_evento):
@@ -77,4 +88,3 @@ def delete_evento(id_evento):
         return jsonify({"mensaje": "Evento eliminado exitosamente"}), 200
     except Exception as ex:
         return jsonify({"error": "Error al eliminar el evento", "detalle": str(ex)}), 500
-

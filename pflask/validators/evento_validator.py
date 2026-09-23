@@ -1,4 +1,6 @@
 from datetime import datetime, date
+from extensions import db
+from sqlalchemy import text
 
 class EventoValidator:
     @staticmethod
@@ -41,9 +43,15 @@ class EventoValidator:
             except (ValueError, TypeError):
                 errors.append("El cupo máximo debe ser un número entero.")
 
-        # Validar id_cancha
+        # Validar existencia de id_cancha (RF3 & RF4)
         try:
-            int(data["id_cancha"])
+            id_cancha = int(data["id_cancha"])
+            cancha_existe = db.session.execute(
+                text("SELECT 1 FROM cancha WHERE id_cancha = :id_cancha"),
+                {"id_cancha": id_cancha}
+            ).scalar()
+            if not cancha_existe:
+                errors.append(f"La cancha seleccionada (ID {id_cancha}) no existe.")
         except (ValueError, TypeError):
             errors.append("El identificador 'id_cancha' debe ser un número entero.")
 
@@ -84,7 +92,13 @@ class EventoValidator:
 
         if "id_cancha" in data and data["id_cancha"] is not None:
             try:
-                int(data["id_cancha"])
+                id_cancha = int(data["id_cancha"])
+                cancha_existe = db.session.execute(
+                    text("SELECT 1 FROM cancha WHERE id_cancha = :id_cancha"),
+                    {"id_cancha": id_cancha}
+                ).scalar()
+                if not cancha_existe:
+                    errors.append(f"La cancha seleccionada (ID {id_cancha}) no existe.")
             except (ValueError, TypeError):
                 errors.append("El identificador 'id_cancha' debe ser un número entero.")
 

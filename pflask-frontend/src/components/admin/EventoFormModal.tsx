@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import type { Evento, CreateEventoDTO } from "../../types/evento.types";
+import type { Evento, CreateEventoDTO, CanchaOpcion } from "../../types/evento.types";
 import { Modal } from "../common/Modal";
+import { eventoService } from "../../services/eventoService";
 
 interface EventoFormModalProps {
   isOpen: boolean;
@@ -27,8 +28,27 @@ export const EventoFormModal: React.FC<EventoFormModalProps> = ({
     id_cancha: 1,
   });
 
+  const [canchas, setCanchas] = useState<CanchaOpcion[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      eventoService
+        .getCanchas()
+        .then((data) => {
+          if (Array.isArray(data)) {
+            setCanchas(data);
+            if (!eventoEditar && data.length > 0) {
+              setFormData((prev) => ({ ...prev, id_cancha: data[0].id_cancha }));
+            }
+          }
+        })
+        .catch((err) => {
+          console.error("Error al cargar lista de canchas:", err);
+        });
+    }
+  }, [isOpen, eventoEditar]);
 
   useEffect(() => {
     if (eventoEditar) {
@@ -53,7 +73,7 @@ export const EventoFormModal: React.FC<EventoFormModalProps> = ({
         cupo_maximo: 20,
         organizador: "",
         descripcion: "",
-        id_cancha: 1,
+        id_cancha: canchas.length > 0 ? canchas[0].id_cancha : 1,
       });
     }
     setError(null);
@@ -184,17 +204,26 @@ export const EventoFormModal: React.FC<EventoFormModalProps> = ({
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          {/* Selector interactivo de canchas previamente registradas (RF4) */}
           <div>
-            <label style={labelStyle}>ID Cancha *</label>
-            <input
-              type="number"
+            <label style={labelStyle}>Cancha Asignada *</label>
+            <select
               name="id_cancha"
               value={formData.id_cancha}
               onChange={handleChange}
               required
-              min={1}
               style={inputStyle}
-            />
+            >
+              {canchas.length === 0 ? (
+                <option value={formData.id_cancha}>Cancha #{formData.id_cancha}</option>
+              ) : (
+                canchas.map((c) => (
+                  <option key={c.id_cancha} value={c.id_cancha}>
+                    {c.nombre_cancha} ({c.tipo_deporte || "General"})
+                  </option>
+                ))
+              )}
+            </select>
           </div>
 
           <div>

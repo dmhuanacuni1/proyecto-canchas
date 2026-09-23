@@ -1,5 +1,5 @@
 import { api } from "./api";
-import type { Evento, CreateEventoDTO, UpdateEventoDTO } from "../types/evento.types";
+import type { Evento, CreateEventoDTO, UpdateEventoDTO, CanchaOpcion } from "../types/evento.types";
 
 export const eventoService = {
   getAll: async (): Promise<Evento[]> => {
@@ -22,8 +22,18 @@ export const eventoService = {
     return response.data;
   },
 
+  cancelar: async (id: number): Promise<Evento> => {
+    const response = await api.patch<Evento>(`/eventos/${id}/cancelar`);
+    return response.data;
+  },
+
   delete: async (id: number): Promise<{ mensaje: string }> => {
     const response = await api.delete<{ mensaje: string }>(`/eventos/${id}`);
+    return response.data;
+  },
+
+  getCanchas: async (): Promise<CanchaOpcion[]> => {
+    const response = await api.get<CanchaOpcion[]>("/canchas");
     return response.data;
   },
 };

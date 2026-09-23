@@ -13,7 +13,6 @@ import PortalPublicoPage from './pages/PortalPublicoPage';
 function App() {
   return (
     <Routes>
-
       {/* ============================================
           PORTAL PÚBLICO
           ============================================ */}
@@ -62,11 +61,7 @@ function App() {
           ============================================ */}
       <Route
         path="/eventos"
-        element={
-          <ProtectedRoute>
-            <UsuarioEventosPage />
-          </ProtectedRoute>
-        }
+        element={<UsuarioEventosPage />}
       />
 
       <Route
@@ -75,7 +70,8 @@ function App() {
           <ProtectedRoute
             allowedRoles={[
               'admin',
-              'administrador'
+              'administrador',
+              'empleado'
             ]}
           >
             <AdminEventosPage />
@@ -111,7 +107,6 @@ function App() {
           </ProtectedRoute>
         }
       />
-
     </Routes>
   );
 }

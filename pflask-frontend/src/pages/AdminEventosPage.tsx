@@ -3,6 +3,7 @@ import type { Evento, CreateEventoDTO } from "../types/evento.types";
 import { TablaEventosAdmin } from "../components/admin/TablaEventosAdmin";
 import { EventoFormModal } from "../components/admin/EventoFormModal";
 import { useEventos } from "../hooks/useEventos";
+import { useAuth } from "../context/AuthContext";
 import { AppHeader } from "../components/common/AppHeader";
 import "../App.css";
 
@@ -12,27 +13,31 @@ interface AdminEventosPageProps {
   error?: string | null;
   onCrearEvento?: (data: CreateEventoDTO) => Promise<void>;
   onActualizarEvento?: (id: number, data: CreateEventoDTO) => Promise<void>;
+  onCancelarEvento?: (id: number) => Promise<void>;
   onEliminarEvento?: (id: number) => Promise<void>;
 }
 
 export const AdminEventosPage: React.FC<AdminEventosPageProps> = (props) => {
+  const { user } = useAuth();
   const hookData = useEventos();
 
   const eventos = props.eventos ?? hookData.eventos;
   const loading = props.loading ?? hookData.loading;
   const error = props.error ?? hookData.error;
 
-  const onCrearEvento =
-    props.onCrearEvento ?? hookData.crearEvento;
-
-  const onActualizarEvento =
-    props.onActualizarEvento ?? hookData.actualizarEvento;
-
-  const onEliminarEvento =
-    props.onEliminarEvento ?? hookData.eliminarEvento;
+  const onCrearEvento = props.onCrearEvento ?? hookData.crearEvento;
+  const onActualizarEvento = props.onActualizarEvento ?? hookData.actualizarEvento;
+  const onCancelarEvento = props.onCancelarEvento ?? hookData.cancelarEvento;
+  const onEliminarEvento = props.onEliminarEvento ?? hookData.eliminarEvento;
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [eventoEditar, setEventoEditar] = useState<Evento | null>(null);
+
+  const esAdmin =
+    user?.role === "admin" ||
+    user?.role === "administrador" ||
+    user?.rol === "admin" ||
+    user?.rol === "administrador";
 
   const handleNuevoEvento = () => {
     setEventoEditar(null);
@@ -44,17 +49,27 @@ export const AdminEventosPage: React.FC<AdminEventosPageProps> = (props) => {
     setModalAbierto(true);
   };
 
+  const handleCancelar = async (id: number) => {
+    if (
+      window.confirm(
+        `¿Estás seguro de que deseas cancelar el evento #${id}? Se mantendrá en el historial pero se liberará el horario de la cancha.`
+      )
+    ) {
+      await onCancelarEvento(id);
+    }
+  };
+
   const handleEliminar = async (id: number) => {
-    const confirmar = window.confirm(
-      `¿Estás seguro de que deseas eliminar el evento con ID #${id}?`
-    );
-
-    if (!confirmar) return;
-
-    try {
-      await onEliminarEvento(id);
-    } catch (error) {
-      console.error("Error al eliminar evento:", error);
+    if (
+      window.confirm(
+        `¿Estás seguro de que deseas eliminar permanentemente el evento #${id}? Esta acción solo debe realizarse para registros erróneos.`
+      )
+    ) {
+      try {
+        await onEliminarEvento(id);
+      } catch (error) {
+        console.error("Error al eliminar evento:", error);
+      }
     }
   };
 
@@ -120,7 +135,7 @@ export const AdminEventosPage: React.FC<AdminEventosPageProps> = (props) => {
                 fontSize: "15px",
               }}
             >
-              Administra, programa, modifica y elimina los eventos del complejo
+              Administra, evalúa, programa y modifica los eventos del complejo
               deportivo.
             </p>
           </div>
@@ -129,7 +144,7 @@ export const AdminEventosPage: React.FC<AdminEventosPageProps> = (props) => {
             onClick={handleNuevoEvento}
             style={{
               padding: "10px 20px",
-              backgroundColor: "var(--color-success)",
+              backgroundColor: "var(--color-success, #10B981)",
               color: "#ffffff",
               border: "none",
               borderRadius: "6px",
@@ -149,7 +164,6 @@ export const AdminEventosPage: React.FC<AdminEventosPageProps> = (props) => {
             >
               +
             </span>
-
             Añadir Evento
           </button>
         </section>
@@ -198,7 +212,9 @@ export const AdminEventosPage: React.FC<AdminEventosPageProps> = (props) => {
           <TablaEventosAdmin
             eventos={eventos}
             onEditar={handleEditar}
+            onCancelar={handleCancelar}
             onEliminar={handleEliminar}
+            esAdmin={esAdmin}
           />
         )}
 

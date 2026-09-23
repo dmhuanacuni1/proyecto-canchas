@@ -119,8 +119,8 @@ function ReservasPage() {
     texto: string;
     tipo: "success" | "error" | "info";
   } | null>(null);
-  const [reservas, setReservas] = useState<Reserva[]>([]);
-  const [filtroReservas, setFiltroReservas] = useState<"todas" | "vigentes">("todas");
+  const [, setReservas] = useState<Reserva[]>([]);
+  const [filtroReservas] = useState<"todas" | "vigentes">("todas");
   const [reservaPagando, setReservaPagando] = useState<Reserva | null>(null);
   const [metodoPago, setMetodoPago] = useState("efectivo");
 
@@ -371,6 +371,7 @@ function ReservasPage() {
       alert(`❌ ${err.response?.data?.error || "Error al cancelar."}`);
     }
   };
+  void cancelarReserva;
 
   const handlePagar = async (e: any) => {
     e.preventDefault();

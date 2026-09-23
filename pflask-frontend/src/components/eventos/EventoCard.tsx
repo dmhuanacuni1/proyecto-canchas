@@ -8,6 +8,22 @@ interface EventoCardProps {
 }
 
 export const EventoCard: React.FC<EventoCardProps> = ({ evento, onVerDetalles }) => {
+  const estadoVisual = evento.estado || evento.estado_evento || "Programado";
+
+  const getEstadoBadgeVariant = (estado: string) => {
+    switch (estado.toLowerCase()) {
+      case "cancelado":
+        return "danger";
+      case "en curso":
+        return "success";
+      case "finalizado":
+        return "secondary";
+      case "programado":
+      default:
+        return "info";
+    }
+  };
+
   return (
     <div
       style={{
@@ -23,10 +39,13 @@ export const EventoCard: React.FC<EventoCardProps> = ({ evento, onVerDetalles })
         textAlign: "left",
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <Badge variant="primary">{evento.tipo_evento || "Evento Social"}</Badge>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
+        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+          <Badge variant="primary">{evento.tipo_evento || "Evento Social"}</Badge>
+          <Badge variant={getEstadoBadgeVariant(estadoVisual)}>{estadoVisual}</Badge>
+        </div>
         <span style={{ fontSize: "0.85rem", color: "var(--text, #9ca3af)" }}>
-          Fecha: {evento.fecha_evento}
+          {evento.fecha_evento}
         </span>
       </div>
 

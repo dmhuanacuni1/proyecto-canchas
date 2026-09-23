@@ -1,3 +1,4 @@
+from datetime import datetime, date
 from extensions import db
 
 class Evento(db.Model):
@@ -13,11 +14,30 @@ class Evento(db.Model):
     organizador = db.Column(db.String(100), nullable=True)
     descripcion = db.Column(db.Text, nullable=True)
     id_cancha = db.Column(db.Integer, db.ForeignKey("cancha.id_cancha"), nullable=False)
+    estado_evento = db.Column(db.String(20), nullable=False, default="Programado")
 
     # Relación unidireccional con la cancha donde se realiza el evento
     cancha = db.relationship("Cancha")
 
+    def calcular_estado(self):
+        if self.estado_evento == "Cancelado":
+            return "Cancelado"
+        if not self.fecha_evento or not self.hora_inicio or not self.hora_fin:
+            return self.estado_evento or "Programado"
+
+        now = datetime.now()
+        dt_inicio = datetime.combine(self.fecha_evento, self.hora_inicio)
+        dt_fin = datetime.combine(self.fecha_evento, self.hora_fin)
+
+        if now > dt_fin:
+            return "Finalizado"
+        elif dt_inicio <= now <= dt_fin:
+            return "En curso"
+        else:
+            return "Programado"
+
     def to_dict(self):
+        estado_calculado = self.calcular_estado()
         return {
             "id_evento": self.id_evento,
             "nombre_evento": self.nombre_evento,
@@ -29,5 +49,7 @@ class Evento(db.Model):
             "organizador": self.organizador,
             "descripcion": self.descripcion,
             "id_cancha": self.id_cancha,
-            "nombre_cancha": self.cancha.nombre_cancha if self.cancha else None
+            "nombre_cancha": self.cancha.nombre_cancha if self.cancha else None,
+            "estado_evento": self.estado_evento or "Programado",
+            "estado": estado_calculado
         }
