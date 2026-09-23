@@ -4,6 +4,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
+import ReservasPage from './pages/ReservasPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import PagosListPage from './pages/pagos/PagosListPage';
 import PagoNuevoPage from './pages/pagos/PagoNuevoPage';
@@ -14,17 +15,16 @@ import ArqueoPage from './pages/pagos/ArqueoPage';
 function App() {
   return (
     <Routes>
-      {/* Si entran a la raíz, los mandamos al login */}
+      {/* Redirección raíz */}
       <Route path="/" element={<Navigate to="/login" replace />} />
 
       {/* Ruta pública */}
       <Route path="/login" element={<LoginPage />} />
 
+      {/* Rutas públicas */}
+      <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
-
-      {/* Ruta pública para solicitar recuperación */}
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-
       <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
 
 
@@ -40,7 +40,7 @@ function App() {
       <Route
         path="/admin-dashboard"
         element={
-          <ProtectedRoute allowedRoles={['admin']}>
+          <ProtectedRoute allowedRoles={['admin', 'administrador']}>
             <DashboardPage />
           </ProtectedRoute>
         }
