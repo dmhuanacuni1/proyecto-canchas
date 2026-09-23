@@ -1,6 +1,10 @@
 import os
+<<<<<<< HEAD
 import threading
 import time
+=======
+
+>>>>>>> 74a9f51742c243e1556988b94d1b6be6db79503b
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta
 
@@ -281,6 +285,19 @@ class Administrador(db.Model):
 # RUTA DE INICIO
 # ==========================================================
 
+<<<<<<< HEAD
+=======
+    return administrador
+
+
+
+
+
+# ==========================================================
+# RUTA DE INICIO
+# ==========================================================
+
+>>>>>>> 74a9f51742c243e1556988b94d1b6be6db79503b
 @app.get("/")
 def inicio():
     return jsonify({
@@ -1013,6 +1030,7 @@ def admin_editar_cancha(id_cancha):
         return jsonify({"error": f"Error al editar cancha: {str(e)}"}), 500
 
 
+<<<<<<< HEAD
 @app.route("/api/admin/canchas/<int:id_cancha>", methods=["DELETE"])
 def admin_eliminar_cancha(id_cancha):
     cancha = Cancha.query.get(id_cancha)
@@ -1035,6 +1053,9 @@ def admin_eliminar_cancha(id_cancha):
 # EJECUCIÓN
 # ==========================================================
 
+=======
+# Ver auth/LEEME.txt
+>>>>>>> 74a9f51742c243e1556988b94d1b6be6db79503b
 # Ver auth/LEEME.txt
 from auth import register_auth
 register_auth(app)
