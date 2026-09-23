@@ -5,13 +5,18 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import PagosListPage from './pages/pagos/PagosListPage';
+import PagoNuevoPage from './pages/pagos/PagoNuevoPage';
+import ComprobantesAuditarPage from './pages/pagos/ComprobantesAuditarPage';
+import ReciboPage from './pages/pagos/ReciboPage';
+import ArqueoPage from './pages/pagos/ArqueoPage';
 
 function App() {
   return (
     <Routes>
       {/* Si entran a la raíz, los mandamos al login */}
       <Route path="/" element={<Navigate to="/login" replace />} />
-      
+
       {/* Ruta pública */}
       <Route path="/login" element={<LoginPage />} />
 
@@ -22,23 +27,68 @@ function App() {
 
       <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
 
-      
+
       {/* Ruta protegida: Solo accesible si hay sesión iniciada */}
-      <Route 
-        path="/dashboard" 
+      <Route
+        path="/dashboard"
         element={
           <ProtectedRoute>
             <DashboardPage />
           </ProtectedRoute>
-        } 
+        }
       />
-      <Route 
-        path="/admin-dashboard" 
+      <Route
+        path="/admin-dashboard"
         element={
           <ProtectedRoute allowedRoles={['admin']}>
             <DashboardPage />
           </ProtectedRoute>
-        } 
+        }
+      />
+
+      {/* Rutas del modulo de pagos */}
+      <Route
+        path="/pagos"
+        element={
+          <ProtectedRoute>
+            <PagosListPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route path="/pagos/nuevo" element={<PagoNuevoPage />} />
+
+      <Route
+        path="/pagos/nuevo"
+        element={
+          <ProtectedRoute>
+            <PagoNuevoPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pagos/comprobantes"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <ComprobantesAuditarPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pagos/:id/recibo"
+        element={
+          <ProtectedRoute>
+            <ReciboPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pagos/arqueo"
+        element={
+          <ProtectedRoute allowedRoles={['admin', 'empleado']}>
+            <ArqueoPage />
+          </ProtectedRoute>
+        }
       />
     </Routes>
   );
