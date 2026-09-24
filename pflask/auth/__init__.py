@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 
 from .email_service import smtp_is_configured
-from .admin_routes import admin_bp
+from .admin_routes import admin_bp, reports_bp
 from .routes import auth_bp
 
 
@@ -44,6 +44,7 @@ def register_auth(app):
     app.register_blueprint(admin_bp)
     app.register_blueprint(auth_bp, url_prefix="/api", name="auth_api")
     app.register_blueprint(admin_bp, url_prefix="/api", name="admin_api")
+    app.register_blueprint(reports_bp)
 
     if smtp_is_configured(app.config):
         app.logger.info("SMTP configurado: los correos de recuperación se enviarán por email.")
