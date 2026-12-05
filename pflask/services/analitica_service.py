@@ -818,6 +818,34 @@ TITULOS_ANALISIS = {
 # ---------------------------------------------------------------------
 # Dashboard (se conserva lo que ya existía)
 # ---------------------------------------------------------------------
+def _mes_actual():
+    """Resumen del mes en curso, reutilizando el criterio de la vista.
+
+    La gráfica "Ganancias por mes" ya lista todos los meses; esto solo aisla
+    el mes corriente para poder resaltarlo y mostrar una tarjeta con su
+    ingresos, cantidad de pagos aprobados y lo que queda por cobrar.
+    """
+    filas = _filas(
+        "SELECT mes, cantidad_pagados, ingresos, por_cobrar "
+        "FROM vista_ganancias_mensuales "
+        "WHERE mes = date_trunc('month', CURRENT_DATE)::date"
+    )
+    if filas:
+        fila = filas[0]
+        return {
+            "mes": fila.get("mes"),
+            "ingresos": _redondear(fila.get("ingresos")),
+            "pagos_aprobados": int(fila.get("cantidad_pagados") or 0),
+            "por_cobrar": _redondear(fila.get("por_cobrar")),
+        }
+    return {
+        "mes": None,
+        "ingresos": 0.0,
+        "pagos_aprobados": 0,
+        "por_cobrar": 0.0,
+    }
+
+
 def resumen_analitico():
     """Agrupa las vistas analíticas en una sola respuesta para el dashboard."""
     return {
@@ -825,6 +853,7 @@ def resumen_analitico():
             "SELECT mes, cantidad_pagados, ingresos, por_cobrar, reembolsos "
             "FROM vista_ganancias_mensuales ORDER BY mes"
         ),
+        "mes_actual": _mes_actual(),
         "empleados": _filas(
             "SELECT nombre_empleado, cargo, pagos_procesados, total_recaudado, por_cobrar "
             "FROM vista_analitica_empleados ORDER BY total_recaudado DESC"

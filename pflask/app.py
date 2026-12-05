@@ -22,6 +22,8 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "uploads")
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
 os.makedirs(os.path.join(app.config["UPLOAD_FOLDER"], "comprobantes"), exist_ok=True)
+# Fotos de canchas subidas desde el panel de administración.
+os.makedirs(os.path.join(app.config["UPLOAD_FOLDER"], "canchas"), exist_ok=True)
 
 db.init_app(app)
 CORS(app)
@@ -30,6 +32,21 @@ CORS(app)
 # ==========================================================
 # RUTA DE INICIO
 # ==========================================================
+
+@app.get("/api/uploads/<carpeta>/<path:nombre>")
+def servir_upload(carpeta, nombre):
+    """Sirve los archivos subidos (fotos de canchas, comprobantes).
+
+    ``carpeta`` se limita a un directorio conocido y ``nombre`` pasa por
+    ``send_from_directory``, que ya bloquea los intentos de salir de la carpeta.
+    """
+    from flask import send_from_directory
+
+    if carpeta not in ("canchas", "comprobantes"):
+        return jsonify({"error": "Carpeta no permitida."}), 404
+    directorio = os.path.join(app.config["UPLOAD_FOLDER"], carpeta)
+    return send_from_directory(directorio, nombre)
+
 
 @app.get("/")
 def inicio():

@@ -13,6 +13,27 @@
  * la misma regla, y aqui se usa para mostrar el error en el campo.
  */
 
+// ---------- utilidades de assets ----------
+
+/**
+ * Resuelve la URL de un recurso servido por el backend.
+ *
+ * Las fotos subidas se guardan como rutas relativas (`/api/uploads/...`), que
+ * al pintarse en el navegador apuntarían al host del frontend. Aquí se les
+ * antepone la base del API. Las URLs absolutas (http/https) se dejan igual.
+ */
+export const API_BASE_URL =
+  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
+  "http://localhost:5000";
+
+export const assetUrl = (valor) => {
+  if (!valor) return valor;
+  const texto = String(valor).trim();
+  if (!texto) return texto;
+  if (/^(https?:)?\/\//i.test(texto) || texto.startsWith("data:")) return texto;
+  return `${API_BASE_URL}${texto.startsWith("/") ? "" : "/"}${texto}`;
+};
+
 // ---------- dominio de canchas y reservas ----------
 
 /** Ventana de atencion; el backend la llama horario de atencion. */

@@ -431,6 +431,42 @@ h2 {
   color: var(--color-text-soft);
 }
 
+/* Tarjeta del mes en curso (Ganancias por mes) */
+.mes-actual-card {
+  background: var(--color-primary-soft);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.mes-actual-titulo {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-soft);
+  margin-bottom: 8px;
+}
+
+.mes-actual-metricas {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.mes-actual-metricas > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mes-actual-num {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
 /* Recordatorio */
 .reminder-card {
   background: var(--color-primary-soft);

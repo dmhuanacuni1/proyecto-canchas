@@ -147,6 +147,27 @@ def recibo_pago(id_pago):
         return error_json("Error interno al generar el recibo.", str(e), 500)
 
 
+@pagos_bp.get("/<int:id_pago>/qr")
+@require_auth()
+def qr_pago(id_pago):
+    """Imagen PNG del QR de pago para escanear desde la web."""
+    try:
+        pago = pagos_service.obtener_pago_por_id(id_pago, con_detalle=False)
+        if getattr(g, "current_user", None).rol == "cliente" and not _es_dueno_del_pago(pago):
+            return error_json("No tienes permiso para ver este QR.", codigo=403)
+        buffer, nombre = pagos_service.generar_qr(id_pago)
+        return send_file(
+            buffer,
+            mimetype="image/png",
+            as_attachment=False,
+            download_name=nombre,
+        )
+    except ValueError as e:
+        return error_json(str(e), codigo=404)
+    except Exception as e:
+        return error_json("Error interno al generar el QR.", str(e), 500)
+
+
 @pagos_bp.get("/<int:id_pago>/comprobante")
 @require_auth()
 def ver_comprobante(id_pago):

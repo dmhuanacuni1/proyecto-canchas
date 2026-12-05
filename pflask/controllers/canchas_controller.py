@@ -10,6 +10,28 @@ from validators.cancha_validator import validar_datos_cancha
 canchas_bp = Blueprint("canchas", __name__, url_prefix="/api/canchas")
 
 
+@canchas_bp.post("/imagen")
+@require_auth(roles=["administrador"])
+def subir_imagen_cancha():
+    """Sube la foto de la cancha y devuelve la URL para guardarla en imagen_url.
+
+    Va aparte del alta/edición para que el administrador pueda previsualizar la
+    foto antes de guardar la cancha.
+    """
+    try:
+        archivo = request.files.get("imagen") or request.files.get("foto")
+        resultado = canchas_service.guardar_foto_cancha(archivo)
+        return jsonify({
+            "mensaje": "Imagen subida con éxito.",
+            "imagen_url": resultado["url"],
+            "detalle": resultado,
+        }), 201
+    except ValueError as e:
+        return error_json(str(e))
+    except Exception as e:
+        return error_json("Error interno al subir la imagen.", str(e), 500)
+
+
 @canchas_bp.post("")
 @require_auth(roles=["administrador"])
 def crear_cancha():

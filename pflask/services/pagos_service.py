@@ -426,24 +426,42 @@ def registrar_pago_efectivo(datos, id_usuario=None):
     )
 
 
+def _referencia_auto(metodo, datos):
+    """Genera una referencia única para un pago digital sin referencia escrita.
+
+    Antes se exigía siempre una referencia y varios flujos (pago web, cobro en
+    ventanilla, reserva presencial) no la enviaban: el pago fallaba y, en la
+    reserva presencial, terminaba cancelando la reserva. Ahora se genera sola.
+    """
+    import secrets
+
+    prefijo = "".join(c for c in (metodo or "").upper() if c.isalnum())[:4] or "PAGO"
+    reserva = datos.get("id_reserva") or "X"
+    return f"{prefijo}-{reserva}-{secrets.token_hex(4).upper()}"
+
+
 def registrar_comprobante(datos, archivo, id_usuario=None):
-    """QR o transferencia.
+    """QR, transferencia o tarjeta.
 
     Sin archivo el pago queda 'pendiente': es la intencion de pago del cliente
     y el comprobante se puede adjuntar despues. Con archivo pasa directo a
     'pendiente_validacion', a la espera del empleado.
+
+    La referencia es opcional: si no llega se genera una automática.
     """
     metodo = _validar_metodo(datos.get("metodo_pago"))
     if metodo == "efectivo":
         raise ValueError("El efectivo se registra en caja, no con comprobante.")
     if not (datos.get("referencia") or "").strip():
-        raise ValueError("Indica la referencia de la operación (QR o transferencia).")
+        datos["referencia"] = _referencia_auto(metodo, datos)
 
-    estado = ESTADO_PENDIENTE_VALIDACION if archivo is not None else ESTADO_PENDIENTE
+    # Todo pago digital (QR, tarjeta o transferencia) queda a la espera de que
+    # el empleado lo valide, haya o no comprobante adjunto: el empleado siempre
+    # confirma el cobro antes de dar la reserva por pagada.
     return _crear_pago(
         datos,
         metodo=metodo,
-        estado=estado,
+        estado=ESTADO_PENDIENTE_VALIDACION,
         id_usuario=id_usuario,
         archivo=archivo,
     )
@@ -1212,3 +1230,58 @@ def generar_recibo(id_pago):
     doc.build(elementos)
     buffer.seek(0)
     return buffer, f"recibo-pago-{pago.id_pago}.pdf"
+
+
+# ============================================================
+# CODIGO QR DE PAGO
+# ============================================================
+def _carga_qr(pago):
+    """Datos que viajan dentro del QR de pago (texto plano legible).
+
+    No incluye datos sensibles: solo lo necesario para identificar la
+    operación (pago, reserva, monto, método y referencia).
+    """
+    partes = [
+        "COMPLEJO-CANCHAS",
+        f"PAGO:{pago.id_pago}",
+        f"RESERVA:{pago.id_reserva}",
+        f"MONTO:Bs {float(pago.monto):.2f}",
+        f"METODO:{(pago.metodo_pago or '').upper()}",
+    ]
+    if pago.referencia:
+        partes.append(f"REF:{pago.referencia}")
+    if pago.fecha_pago:
+        partes.append(f"FECHA:{pago.fecha_pago.strftime('%Y-%m-%d %H:%M')}")
+    partes.append(f"ESTADO:{pago.estado_pago}")
+    return "|".join(partes)
+
+
+def generar_qr(id_pago, tamano=8, borde=2):
+    """Genera la imagen PNG del QR de pago.
+
+    Devuelve (BytesIO, nombre_archivo). Sirve para que el cliente escanee el
+    código desde la web y confirme los datos de su operación.
+    """
+    from io import BytesIO
+
+    import qrcode
+    from qrcode.constants import ERROR_CORRECT_M
+
+    pago = db.session.get(Pago, id_pago)
+    if not pago:
+        raise ValueError("El pago no existe.")
+
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=ERROR_CORRECT_M,
+        box_size=tamano,
+        border=borde,
+    )
+    qr.add_data(_carga_qr(pago))
+    qr.make(fit=True)
+
+    imagen = qr.make_image(fill_color="#0f3f3f", back_color="white")
+    buffer = BytesIO()
+    imagen.save(buffer, format="PNG")
+    buffer.seek(0)
+    return buffer, f"qr-pago-{pago.id_pago}.png"

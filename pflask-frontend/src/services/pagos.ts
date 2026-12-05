@@ -311,6 +311,14 @@ export const pagosService = {
     });
     return URL.createObjectURL(new Blob([data]));
   },
+
+  /** Devuelve una URL temporal con la imagen PNG del QR de pago. */
+  qrPago: async (idPago: number): Promise<string> => {
+    const { data } = await axiosClient.get(`/api/pagos/${idPago}/qr`, {
+      responseType: "blob",
+    });
+    return URL.createObjectURL(new Blob([data], { type: "image/png" }));
+  },
 };
 
 export const cajaService = {

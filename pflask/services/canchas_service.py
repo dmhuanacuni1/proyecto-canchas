@@ -1,4 +1,8 @@
+import hashlib
+import os
 from datetime import datetime
+
+from flask import current_app
 
 from extensions import db
 from models.administrador import Administrador
@@ -17,6 +21,57 @@ from validators.cancha_validator import (
 )
 
 ESTADOS_VALIDOS = ("disponible", "mantenimiento", "fuera_servicio")
+
+#: Foto de cancha: JPG o PNG, hasta 5 MB. Se valida el tipo real por firma.
+MAX_FOTO_CANCHA_BYTES = 5 * 1024 * 1024
+FIRMAS_IMAGEN = {
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+}
+EXTENSION_IMAGEN = {"image/jpeg": ".jpg", "image/png": ".png"}
+
+
+def _detectar_imagen(primeros_bytes):
+    for tipo, firmas in FIRMAS_IMAGEN.items():
+        if all(primeros_bytes.startswith(f) for f in firmas):
+            return tipo
+    return None
+
+
+def guardar_foto_cancha(archivo):
+    """Valida y guarda la foto de una cancha. Devuelve la URL para servirla.
+
+    El archivo se guarda en ``uploads/canchas/`` y se nombra con el hash de su
+    contenido, de modo que subir la misma imagen no duplica archivos.
+    """
+    if archivo is None or not getattr(archivo, "filename", ""):
+        raise ValueError("Debes seleccionar la imagen de la cancha.")
+
+    datos = archivo.read()
+    if not datos:
+        raise ValueError("La imagen está vacía.")
+    if len(datos) > MAX_FOTO_CANCHA_BYTES:
+        raise ValueError("La imagen no puede superar los 5 MB.")
+
+    tipo = _detectar_imagen(datos[:8])
+    if not tipo:
+        raise ValueError("La imagen debe ser un JPG o PNG real.")
+
+    sha = hashlib.sha256(datos).hexdigest()
+    carpeta = os.path.join(current_app.config["UPLOAD_FOLDER"], "canchas")
+    os.makedirs(carpeta, exist_ok=True)
+    nombre = f"cancha_{sha[:16]}{EXTENSION_IMAGEN[tipo]}"
+    ruta = os.path.join(carpeta, nombre)
+    if not os.path.exists(ruta):
+        with open(ruta, "wb") as f:
+            f.write(datos)
+
+    return {
+        "url": f"/api/uploads/canchas/{nombre}",
+        "nombre_original": archivo.filename,
+        "content_type": tipo,
+        "tamano_bytes": len(datos),
+    }
 
 
 def obtener_categoria(id_categoria):

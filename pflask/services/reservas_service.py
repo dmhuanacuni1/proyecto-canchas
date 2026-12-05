@@ -646,6 +646,7 @@ def crear_reserva_presencial(datos, current_user=None):
             pago = pagos_service.registrar_pago_efectivo(datos_pago, id_usuario)["pago"]
         else:
             # El empleado esta presente: registra el comprobante y lo aprueba.
+            # La referencia se genera sola si no llega (ver registrar_comprobante).
             pago = pagos_service.registrar_comprobante(datos_pago, None, id_usuario)["pago"]
             if pago["estado_pago"] == ESTADO_PENDIENTE_VALIDACION:
                 pago = pagos_service.aprobar_pago(
@@ -899,7 +900,9 @@ def pagar_reserva(id_reserva, metodo, id_usuario=None, referencia=None):
         datos["id_turno"] = turno.id_turno
         resultado = pagos_service.registrar_pago_efectivo(datos, id_usuario)
     else:
-        # QR o transferencia sin comprobante: queda pendiente de validacion.
+        # QR, tarjeta o transferencia sin comprobante adjunto: queda pendiente
+        # de validacion del empleado. La referencia se genera sola si no llega
+        # (ver pagos_service.registrar_comprobante).
         resultado = pagos_service.registrar_comprobante(datos, None, id_usuario)
 
     pago = resultado["pago"]

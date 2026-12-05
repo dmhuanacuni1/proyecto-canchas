@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
+import { assetUrl } from "../utils/validaciones";
 
 interface Cancha {
   id: number;
@@ -35,7 +36,7 @@ function CanchasPage() {
         {canchas.map((c) => (
           <li key={c.id} style={{ marginBottom: "15px", padding: "10px", border: "1px solid #ccc", borderRadius: "5px" }}>
             {c.imagen_url ? (
-              <img src={c.imagen_url} alt={c.nombre} style={{ width: "100%", height: "160px", objectFit: "cover", borderRadius: "5px", marginBottom: "10px", display: "block" }} />
+              <img src={assetUrl(c.imagen_url)} alt={c.nombre} style={{ width: "100%", height: "160px", objectFit: "cover", borderRadius: "5px", marginBottom: "10px", display: "block" }} />
             ) : (
               <div style={{ width: "100%", height: "160px", objectFit: "cover", borderRadius: "5px", marginBottom: "10px", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f0f0", fontSize: "2rem" }}>🏟️</div>
             )}

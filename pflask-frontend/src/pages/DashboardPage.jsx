@@ -97,15 +97,22 @@ const DashboardPage = () => {
     (c) => c.estado === "mantenimiento",
   ).length;
   const pagosConfirmados = pagos.filter(
-    (p) => p.estado_pago === "pagado" || p.estado_pago === "confirmado",
+    (p) => p.estado_pago === "aprobado",
   );
   const ingresos = pagosConfirmados.reduce(
     (acc, p) => acc + Number(p.monto || 0),
     0,
   );
   const pagosPendientes = pagos.filter(
-    (p) => p.estado_pago === "pendiente",
+    (p) => p.estado_pago === "pendiente" || p.estado_pago === "pendiente_validacion",
   ).length;
+
+  // Métricas del día de hoy (los pagos traen fecha_pago en ISO).
+  const hoyISO = new Date().toISOString().slice(0, 10);
+  const pagosHoy = pagosConfirmados.filter((p) =>
+    String(p.fecha_pago || "").startsWith(hoyISO),
+  );
+  const ingresosHoy = pagosHoy.reduce((acc, p) => acc + Number(p.monto || 0), 0);
 
   const proximos = [...eventos]
     .filter((e) => e.fecha_evento >= new Date().toISOString().slice(0, 10))
@@ -136,6 +143,13 @@ const DashboardPage = () => {
   const MESES_ES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
   const ganancias = analitica?.ganancias_mensuales ?? [];
   const maxGanancia = Math.max(1, ...ganancias.map((g) => Number(g.ingresos) || 0));
+
+  // Resumen del mes en curso (lo calcula el backend con la misma vista).
+  const mesActual = analitica?.mes_actual ?? null;
+  const claveMesActual = mesActual?.mes ? String(mesActual.mes).slice(0, 7) : null;
+  const nombreMesActual = mesActual?.mes
+    ? `${MESES_ES[Number(String(mesActual.mes).slice(5, 7)) - 1] || ""} ${String(mesActual.mes).slice(0, 4)}`.trim()
+    : "";
 
   const empleados = analitica?.empleados ?? [];
   const maxRecaudado = Math.max(1, ...empleados.map((e) => Number(e.total_recaudado) || 0));
@@ -313,12 +327,12 @@ const DashboardPage = () => {
           {
             label: "Pagos recibidos",
             value: pagosConfirmados.length,
-            foot: pagosPendientes + " pendientes",
+            foot: `${pagosPendientes} pendientes · ${pagosHoy.length} hoy`,
           },
           {
             label: "Ingresos",
             value: "Bs " + ingresos.toFixed(2),
-            foot: "Confirmados",
+            foot: `Confirmados · ${fmtBs(ingresosHoy)} hoy`,
           },
         ]
       : []),
@@ -433,6 +447,42 @@ const DashboardPage = () => {
             </span>
           </div>
 
+          {/* Resumen de HOY */}
+          <div className="grid stats" style={{ marginBottom: "18px" }}>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Ingresos de hoy</span>
+                <span>⌛</span>
+              </div>
+              <div className="stat-num">{fmtBs(ingresosHoy)}</div>
+              <span className="stat-foot">Pagos aprobados hoy</span>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Pagos de hoy</span>
+                <span>⌛</span>
+              </div>
+              <div className="stat-num">{pagosHoy.length}</div>
+              <span className="stat-foot">{pagosPendientes} pendientes en total</span>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Ingresos del mes</span>
+                <span>📅</span>
+              </div>
+              <div className="stat-num">{fmtBs(mesActual?.ingresos)}</div>
+              <span className="stat-foot">{nombreMesActual || "Mes actual"}</span>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Por cobrar del mes</span>
+                <span>📅</span>
+              </div>
+              <div className="stat-num">{fmtBs(mesActual?.por_cobrar)}</div>
+              <span className="stat-foot">{nombreMesActual || "Mes actual"}</span>
+            </div>
+          </div>
+
           <div className="grid mid">
             {/* Ganancias mensuales */}
             <div className="panel">
@@ -440,23 +490,53 @@ const DashboardPage = () => {
                 <h3>Ganancias por mes</h3>
                 <span className="hint" style={{ margin: 0 }}>Ingresos</span>
               </div>
+
+              {mesActual && (
+                <div className="mes-actual-card">
+                  <div className="mes-actual-titulo">
+                    Mes actual · {nombreMesActual || "—"}
+                  </div>
+                  <div className="mes-actual-metricas">
+                    <div>
+                      <span className="mes-actual-num">{fmtBs(mesActual.ingresos)}</span>
+                      <span className="hint" style={{ margin: 0 }}>Ingresos</span>
+                    </div>
+                    <div>
+                      <span className="mes-actual-num">{mesActual.pagos_aprobados}</span>
+                      <span className="hint" style={{ margin: 0 }}>Pagos aprobados</span>
+                    </div>
+                    <div>
+                      <span className="mes-actual-num">{fmtBs(mesActual.por_cobrar)}</span>
+                      <span className="hint" style={{ margin: 0 }}>Por cobrar</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="bars" style={{ height: 160 }}>
                 {ganancias.length === 0 ? (
                   <p className="hint">Sin datos.</p>
                 ) : (
-                  ganancias.map((g, i) => (
-                    <div className="bar-col" key={i}>
-                      <div className="bar-col-val">Bs {Number(g.ingresos).toFixed(0)}</div>
-                      <div
-                        className="bar"
-                        style={{
-                          height: `${(Number(g.ingresos) / maxGanancia) * 100}%`,
-                        }}
-                        title={`${fmtMes(g.mes)}: ${fmtBs(g.ingresos)}`}
-                      />
-                      <span>{fmtMes(g.mes)}</span>
-                    </div>
-                  ))
+                  ganancias.map((g, i) => {
+                    const esMesActual =
+                      claveMesActual && String(g.mes).slice(0, 7) === claveMesActual;
+                    return (
+                      <div className="bar-col" key={i}>
+                        <div className="bar-col-val">Bs {Number(g.ingresos).toFixed(0)}</div>
+                        <div
+                          className={`bar ${esMesActual ? "active" : ""}`}
+                          style={{
+                            height: `${(Number(g.ingresos) / maxGanancia) * 100}%`,
+                            background: esMesActual ? "var(--yellow)" : undefined,
+                          }}
+                          title={`${fmtMes(g.mes)}: ${fmtBs(g.ingresos)}`}
+                        />
+                        <span style={esMesActual ? { fontWeight: 700, color: "var(--yellow)" } : undefined}>
+                          {fmtMes(g.mes)}
+                        </span>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -599,46 +679,44 @@ const DashboardPage = () => {
           )}
 
           <div className="grid bottom">
-            {/* Lista de usuarios / equipo */}
-            <div className="panel">
-              <div className="panel-head">
-                <h3>Usuarios del sistema</h3>
-              </div>
-              <div>
-                {users.length === 0 && !esAdmin ? (
-                  <p className="hint">
-                    Solo el administrador puede ver la lista de usuarios.
-                  </p>
-                ) : users.length === 0 ? (
-                  <p className="hint">Sin usuarios registrados.</p>
-                ) : (
-                  users.slice(0, 5).map((u) => (
-                    <div className="member-row" key={u.id}>
-                      <div className="m-avatar">
-                        {(u.nombre?.[0] || u.username?.[0] || "U").toUpperCase()}
-                      </div>
-                      <div>
-                        <div className="m-name">
-                          {u.nombre} {u.apellido}
+            {/* Lista de usuarios / equipo (solo administrador) */}
+            {esAdmin && (
+              <div className="panel">
+                <div className="panel-head">
+                  <h3>Usuarios del sistema</h3>
+                </div>
+                <div>
+                  {users.length === 0 ? (
+                    <p className="hint">Sin usuarios registrados.</p>
+                  ) : (
+                    users.slice(0, 5).map((u) => (
+                      <div className="member-row" key={u.id}>
+                        <div className="m-avatar">
+                          {(u.nombre?.[0] || u.username?.[0] || "U").toUpperCase()}
                         </div>
-                        <div className="m-task">{u.username}</div>
+                        <div>
+                          <div className="m-name">
+                            {u.nombre} {u.apellido}
+                          </div>
+                          <div className="m-task">{u.username}</div>
+                        </div>
+                        <span
+                          className={`status-pill ${
+                            u.rol === "administrador"
+                              ? "progress"
+                              : u.rol === "empleado"
+                                ? "pending"
+                                : "completed"
+                          }`}
+                        >
+                          {u.rol}
+                        </span>
                       </div>
-                      <span
-                        className={`status-pill ${
-                          u.rol === "administrador"
-                            ? "progress"
-                            : u.rol === "empleado"
-                              ? "pending"
-                              : "completed"
-                        }`}
-                      >
-                        {u.rol}
-                      </span>
-                    </div>
-                  ))
-                )}
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Progreso general (donut) */}
             <div className="panel">

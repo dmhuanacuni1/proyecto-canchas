@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppLayout } from "../components/layout/AppLayout";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
 import {
   HORA_ATENCION_MAX,
   HORA_ATENCION_MIN,
   PRECIO_HORA_MAX,
+  assetUrl,
   esNumeroValido,
   horaFinPosterior,
 } from "../utils/validaciones";
@@ -21,11 +23,50 @@ import {
 
 interface Cancha {
   id: number;
+  id_cancha?: number;
   nombre: string;
   deporte: string;
   precio_hora: number;
   estado: string;
+  techada?: boolean;
+  ubicacion?: string | null;
+  superficie?: string | null;
+  imagen_url?: string | null;
+  id_categoria?: number | null;
+  categoria?: string | null;
+  nombre_categoria?: string | null;
 }
+
+interface Categoria {
+  id_categoria: number;
+  nombre: string;
+}
+
+interface FormCancha {
+  nombre: string;
+  deporte: string;
+  precio: string;
+  techada: boolean;
+  ubicacion: string;
+  superficie: string;
+  categoria: string;
+  estado: string;
+  motivo: string;
+  imagen: string;
+}
+
+const FORM_CANCHA_VACIO: FormCancha = {
+  nombre: "",
+  deporte: "Fútbol",
+  precio: "",
+  techada: false,
+  ubicacion: "",
+  superficie: "",
+  categoria: "",
+  estado: "disponible",
+  motivo: "",
+  imagen: "",
+};
 
 interface FormTarifa {
   tipo_tarifa: TipoTarifa;
@@ -44,8 +85,18 @@ const FORM_VACIO: FormTarifa = {
 };
 
 const AdminCanchasPage = () => {
+  const { user } = useAuth();
   const [canchas, setCanchas] = useState<Cancha[]>([]);
   const [seleccion, setSeleccion] = useState<number | null>(null);
+
+  // CRUD de canchas (crear / editar / eliminar + foto)
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [modalCancha, setModalCancha] = useState(false);
+  const [canchaEditando, setCanchaEditando] = useState<Cancha | null>(null);
+  const [formCancha, setFormCancha] = useState<FormCancha>(FORM_CANCHA_VACIO);
+  const [subiendoFoto, setSubiendoFoto] = useState(false);
+  const [canMensaje, setCanMensaje] = useState("");
+  const [canError, setCanError] = useState("");
   const [tarifas, setTarifas] = useState<Tarifa[]>([]);
   const [horarios, setHorarios] = useState<HorarioDia[]>([]);
   const [historial, setHistorial] = useState<HistorialTarifa[]>([]);
@@ -66,12 +117,22 @@ const AdminCanchasPage = () => {
     setError("");
   };
 
-  useEffect(() => {
-    api
-      .get<Cancha[]>("/canchas")
-      .then(({ data }) => setCanchas(data))
-      .catch(() => setError("No se pudo conectar con el backend. ¿Está corriendo Flask?"));
+  const cargarCanchas = useCallback(async () => {
+    try {
+      const { data } = await api.get<Cancha[]>("/canchas");
+      setCanchas(data);
+    } catch {
+      setError("No se pudo conectar con el backend. ¿Está corriendo Flask?");
+    }
   }, []);
+
+  useEffect(() => {
+    cargarCanchas();
+    api
+      .get<Categoria[]>("/categorias")
+      .then(({ data }) => setCategorias(data))
+      .catch(() => {});
+  }, [cargarCanchas]);
 
   const cargarTarifas = useCallback(async (idCancha: number) => {
     const [t, h, hist] = await Promise.all([
@@ -283,6 +344,104 @@ const AdminCanchasPage = () => {
     JSON.stringify(horarios.map((h) => [h.hora_apertura, h.hora_cierre, h.activo]));
 
   // ---------------------------------------------------------------
+  // Acciones de cancha (CRUD)
+  // ---------------------------------------------------------------
+  const abrirModalCancha = (cancha?: Cancha) => {
+    setCanMensaje("");
+    setCanError("");
+    if (cancha) {
+      setCanchaEditando(cancha);
+      setFormCancha({
+        nombre: cancha.nombre,
+        deporte: cancha.deporte,
+        precio: String(cancha.precio_hora),
+        techada: Boolean(cancha.techada),
+        ubicacion: cancha.ubicacion || "",
+        superficie: cancha.superficie || "",
+        categoria: String(cancha.id_categoria ?? ""),
+        estado: cancha.estado,
+        motivo: "",
+        imagen: cancha.imagen_url || "",
+      });
+    } else {
+      setCanchaEditando(null);
+      setFormCancha({
+        ...FORM_CANCHA_VACIO,
+        categoria: categorias[0]?.id_categoria.toString() || "",
+      });
+    }
+    setModalCancha(true);
+  };
+
+  // Sube la foto al backend y guarda la URL devuelta para el formulario.
+  const subirImagenCancha = async (archivo: File) => {
+    setSubiendoFoto(true);
+    setCanError("");
+    setCanMensaje("");
+    try {
+      const form = new FormData();
+      form.append("imagen", archivo);
+      const { data } = await api.post<{ imagen_url: string }>("/canchas/imagen", form);
+      setFormCancha((f) => ({ ...f, imagen: data.imagen_url }));
+      setCanMensaje("Imagen subida. No olvides guardar la cancha.");
+    } catch (err: any) {
+      setCanError(err.response?.data?.error || "No se pudo subir la imagen.");
+    } finally {
+      setSubiendoFoto(false);
+    }
+  };
+
+  const guardarCancha = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCanMensaje("");
+    setCanError("");
+    if (!user?.id_administrador) {
+      setCanError("Solo un administrador puede gestionar canchas.");
+      return;
+    }
+    const datos = {
+      nombre_cancha: formCancha.nombre,
+      tipo_deporte: formCancha.deporte,
+      precio_hora: parseFloat(formCancha.precio),
+      techada: formCancha.techada,
+      ubicacion: formCancha.ubicacion,
+      superficie: formCancha.superficie,
+      id_categoria: parseInt(formCancha.categoria),
+      id_administrador: user.id_administrador,
+      estado: formCancha.estado,
+      motivo: formCancha.motivo,
+      imagen_url: formCancha.imagen,
+    };
+    try {
+      if (canchaEditando) {
+        await api.put(`/admin/canchas/${canchaEditando.id}`, datos);
+        setCanMensaje("Cancha actualizada.");
+      } else {
+        await api.post("/admin/canchas", datos);
+        setCanMensaje("Cancha creada.");
+      }
+      await cargarCanchas();
+      setTimeout(() => setModalCancha(false), 800);
+    } catch (err: any) {
+      setCanError(err.response?.data?.error || "Error al guardar la cancha.");
+    }
+  };
+
+  const eliminarCancha = async (cancha: Cancha) => {
+    if (!confirm(`¿Desactivar la cancha "${cancha.nombre}"?`)) return;
+    setCanMensaje("");
+    setCanError("");
+    try {
+      const { data } = await api.delete<{ mensaje?: string }>(`/admin/canchas/${cancha.id}`);
+      setCanMensaje(data?.mensaje || "Cancha desactivada.");
+      if (seleccion === cancha.id) setSeleccion(null);
+      await cargarCanchas();
+    } catch (err: any) {
+      setCanError(err.response?.data?.error || "Error al desactivar la cancha.");
+    }
+  };
+
+  // ---------------------------------------------------------------
   return (
     <AppLayout
       title="Canchas, tarifas y horarios"
@@ -290,9 +449,25 @@ const AdminCanchasPage = () => {
     >
       {error && <div className="mensaje error">{error}</div>}
       {mensaje && <div className="mensaje success">{mensaje}</div>}
+      {canError && <div className="mensaje error">{canError}</div>}
+      {canMensaje && <div className="mensaje success">{canMensaje}</div>}
 
       <div className="form-card">
-        <div className="section-title">1. Elige la cancha</div>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "15px",
+          }}
+        >
+          <div className="section-title" style={{ margin: 0 }}>
+            1. Canchas
+          </div>
+          <button className="btn-primary btn-sm" onClick={() => abrirModalCancha()}>
+            ➕ Nueva Cancha
+          </button>
+        </div>
         {canchas.length === 0 ? (
           <p className="estado-vacio">No hay canchas registradas.</p>
         ) : (
@@ -300,8 +475,10 @@ const AdminCanchasPage = () => {
             <table>
               <thead>
                 <tr>
+                  <th>Foto</th>
                   <th>Cancha</th>
                   <th>Deporte</th>
+                  <th>Categoría</th>
                   <th>Precio base</th>
                   <th>Estado</th>
                   <th>Tarifas</th>
@@ -312,9 +489,17 @@ const AdminCanchasPage = () => {
                 {canchas.map((c) => (
                   <tr key={c.id} className={seleccion === c.id ? "sel" : undefined}>
                     <td>
+                      {c.imagen_url ? (
+                        <img className="cancha-thumb" src={assetUrl(c.imagen_url)} alt={c.nombre} />
+                      ) : (
+                        <span className="cancha-thumb cancha-thumb-placeholder">🏟️</span>
+                      )}
+                    </td>
+                    <td>
                       <strong>{c.nombre}</strong>
                     </td>
                     <td>{c.deporte}</td>
+                    <td>{c.categoria || c.nombre_categoria || "—"}</td>
                     <td>Bs {c.precio_hora}</td>
                     <td>
                       <span className={`badge ${c.estado}`}>{c.estado}</span>
@@ -323,13 +508,29 @@ const AdminCanchasPage = () => {
                       {c.id === seleccion ? `${tarifas.length} configurada(s)` : "—"}
                     </td>
                     <td>
-                      <button
-                        className="btn-primary btn-sm"
-                        onClick={() => setSeleccion(c.id)}
-                        disabled={seleccion === c.id}
-                      >
-                        {seleccion === c.id ? "Seleccionada" : "Configurar"}
-                      </button>
+                      <div className="acciones">
+                        <button
+                          className="btn-warning btn-sm"
+                          onClick={() => abrirModalCancha(c)}
+                          title="Editar cancha"
+                        >
+                          ✏️
+                        </button>
+                        <button
+                          className="btn-danger btn-sm"
+                          onClick={() => eliminarCancha(c)}
+                          title="Desactivar cancha"
+                        >
+                          🗑️
+                        </button>
+                        <button
+                          className="btn-primary btn-sm"
+                          onClick={() => setSeleccion(c.id)}
+                          disabled={seleccion === c.id}
+                        >
+                          {seleccion === c.id ? "Seleccionada" : "Configurar"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -644,6 +845,204 @@ const AdminCanchasPage = () => {
             </form>
           </div>
         </>
+      )}
+
+      {/* MODAL: CREAR/EDITAR CANCHA */}
+      {modalCancha && (
+        <div className="modal-overlay" onClick={() => setModalCancha(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "550px" }}>
+            <h3>{canchaEditando ? `✏️ Editar Cancha #${canchaEditando.id}` : "➕ Nueva Cancha"}</h3>
+            <form onSubmit={guardarCancha}>
+              <div className="form-group">
+                <label>Nombre *</label>
+                <input
+                  type="text"
+                  value={formCancha.nombre}
+                  onChange={(e) => setFormCancha({ ...formCancha, nombre: e.target.value })}
+                  required
+                  minLength={2}
+                  maxLength={80}
+                />
+              </div>
+              <div className="form-group">
+                <label>Tipo de deporte *</label>
+                <input
+                  type="text"
+                  value={formCancha.deporte}
+                  onChange={(e) => setFormCancha({ ...formCancha, deporte: e.target.value })}
+                  required
+                  minLength={2}
+                  maxLength={60}
+                />
+                <div className="quick-selects">
+                  {["Fútbol", "Básquet", "Vóley", "Tenis", "Futsal"].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setFormCancha({ ...formCancha, deporte: d })}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="form-group">
+                <label>Precio por hora (Bs) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={formCancha.precio}
+                  onChange={(e) => setFormCancha({ ...formCancha, precio: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label>Categoría *</label>
+                <select
+                  value={formCancha.categoria}
+                  onChange={(e) => setFormCancha({ ...formCancha, categoria: e.target.value })}
+                  required
+                >
+                  <option value="">Seleccione una categoría</option>
+                  {categorias.map((cat) => (
+                    <option key={cat.id_categoria} value={cat.id_categoria}>
+                      {cat.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group">
+                <label>Ubicación</label>
+                <input
+                  type="text"
+                  value={formCancha.ubicacion}
+                  onChange={(e) => setFormCancha({ ...formCancha, ubicacion: e.target.value })}
+                  placeholder="Ej: Zona Norte"
+                />
+              </div>
+              <div className="form-group">
+                <label>Superficie</label>
+                <input
+                  type="text"
+                  value={formCancha.superficie}
+                  onChange={(e) => setFormCancha({ ...formCancha, superficie: e.target.value })}
+                  placeholder="Ej: Sintética, Césped natural"
+                />
+                <div className="quick-selects">
+                  {["Sintética", "Césped Natural", "Cemento", "Madera"].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setFormCancha({ ...formCancha, superficie: s })}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div
+                className="form-group"
+                style={{ flexDirection: "row", alignItems: "center", gap: "10px" }}
+              >
+                <input
+                  type="checkbox"
+                  id="techada"
+                  checked={formCancha.techada}
+                  onChange={(e) => setFormCancha({ ...formCancha, techada: e.target.checked })}
+                  style={{ width: "auto" }}
+                />
+                <label htmlFor="techada" style={{ marginBottom: 0 }}>
+                  Techada
+                </label>
+              </div>
+              {canchaEditando && (
+                <div className="form-group">
+                  <label>Estado</label>
+                  <select
+                    value={formCancha.estado}
+                    onChange={(e) => setFormCancha({ ...formCancha, estado: e.target.value })}
+                  >
+                    <option value="disponible">Disponible</option>
+                    <option value="mantenimiento">Mantenimiento</option>
+                    <option value="fuera_servicio">Fuera de servicio</option>
+                  </select>
+                </div>
+              )}
+              {canchaEditando && formCancha.estado !== canchaEditando.estado && (
+                <div className="form-group">
+                  <label>Motivo del cambio *</label>
+                  <input
+                    type="text"
+                    value={formCancha.motivo}
+                    onChange={(e) => setFormCancha({ ...formCancha, motivo: e.target.value })}
+                    placeholder="Ej: mantenimiento de césped"
+                    required
+                  />
+                </div>
+              )}
+              <div className="form-group">
+                <label>Foto de la cancha</label>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  disabled={subiendoFoto}
+                  onChange={(e) => {
+                    const archivo = e.target.files?.[0];
+                    if (archivo) subirImagenCancha(archivo);
+                  }}
+                />
+                <small className="hora-hint">
+                  {subiendoFoto
+                    ? "Subiendo imagen..."
+                    : "JPG o PNG, hasta 5 MB. También puedes pegar una URL abajo."}
+                </small>
+                <input
+                  type="text"
+                  value={formCancha.imagen}
+                  onChange={(e) => setFormCancha({ ...formCancha, imagen: e.target.value })}
+                  placeholder="https://... (opcional)"
+                  pattern="https?://.+|/api/.+|\.{0}"
+                  maxLength={500}
+                  title="Pega una URL que empiece con http:// o https://"
+                  style={{ marginTop: "8px" }}
+                />
+                {formCancha.imagen ? (
+                  <img
+                    className="cancha-imagen-preview"
+                    src={assetUrl(formCancha.imagen)}
+                    alt="Vista previa"
+                    style={{
+                      marginTop: "10px",
+                      width: "100%",
+                      height: "160px",
+                      objectFit: "cover",
+                      borderRadius: "8px",
+                      border: "1px solid var(--color-border)",
+                    }}
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.opacity = "0.2";
+                    }}
+                  />
+                ) : (
+                  <small className="hora-hint">💡 Deja vacío si no quieres foto.</small>
+                )}
+              </div>
+              <div className="modal-actions">
+                <button type="submit" className="btn-success">
+                  Guardar
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setModalCancha(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </AppLayout>
   );

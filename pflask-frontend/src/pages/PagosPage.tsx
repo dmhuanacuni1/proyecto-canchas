@@ -83,6 +83,9 @@ const PagosPage = () => {
   const [motivoRechazo, setMotivoRechazo] = useState<Record<number, string>>({});
   const [mostrarRechazo, setMostrarRechazo] = useState<number | null>(null);
 
+  // QR del pago digital registrado en ventanilla (para que el cliente lo escanee).
+  const [qrPago, setQrPago] = useState<{ url: string; idPago: number; metodo: string } | null>(null);
+
   // Formularios que reemplazan los window.prompt: permiten type, min, step y
   // validación en línea, y de paso el mensaje de error se ve dentro de la app.
   const [cierreFisico, setCierreFisico] = useState("");
@@ -228,11 +231,37 @@ const PagosPage = () => {
     if (form.metodo_pago === "efectivo" && esAdmin && form.id_empleado) {
       datos.id_empleado = Number(form.id_empleado);
     }
-    const ok = await ejecutar(
-      () => pagosService.registrarEfectivo(datos),
-      "Pago en efectivo registrado.",
+
+    // Antes se registraba SIEMPRE como efectivo, sin mirar el método elegido:
+    // al escoger QR/tarjeta/transferencia el cobro quedaba mal clasificado (o
+    // fallaba por falta de turno de caja). Ahora cada método va por su vía.
+    const esEfectivo = form.metodo_pago === "efectivo";
+    const resultado = await ejecutar(
+      () =>
+        esEfectivo
+          ? pagosService.registrarEfectivo(datos)
+          : // Pago digital en ventanilla: queda pendiente de validación hasta
+            // que el empleado confirme el comprobante.
+            pagosService.registrarDigital({
+              id_reserva: idReserva,
+              metodo_pago: form.metodo_pago as "qr" | "transferencia" | "tarjeta",
+              monto: monto as number,
+            }),
+      esEfectivo
+        ? "Pago en efectivo registrado."
+        : "Pago digital registrado. Queda pendiente de validación.",
     );
-    if (ok) {
+    if (resultado) {
+      // Para el pago digital mostramos el QR generado.
+      const idPago = resultado.pago?.id_pago;
+      if (!esEfectivo && idPago) {
+        try {
+          const url = await pagosService.qrPago(idPago);
+          setQrPago({ url, idPago, metodo: form.metodo_pago });
+        } catch {
+          /* el pago ya quedó registrado */
+        }
+      }
       setMostrarForm(false);
       setForm({ id_reserva: "", metodo_pago: "efectivo", monto: "", id_empleado: "" });
       await cargar();
@@ -364,6 +393,16 @@ const PagosPage = () => {
 
   const descargarRecibo = async (pago: Pago) => {
     await ejecutar(() => pagosService.descargarRecibo(pago.id_pago), "Recibo descargado.");
+  };
+
+  // Muestra el QR del pago para verificar los datos antes de aprobarlo.
+  const verQr = async (pago: Pago) => {
+    const resultado = await ejecutar(async () => {
+      const url = await pagosService.qrPago(pago.id_pago);
+      setQrPago({ url, idPago: pago.id_pago, metodo: pago.metodo_pago });
+      return { mensaje: `QR del pago #${pago.id_pago}.` };
+    }, "QR generado.");
+    void resultado;
   };
 
   const Pestanas: { valor: Pestana; etiqueta: string; soloAdmin?: boolean }[] = [
@@ -609,6 +648,7 @@ const PagosPage = () => {
                                   className="btn-success btn-sm"
                                   disabled={ocupado}
                                   onClick={() => aprobar(p)}
+                                  title="Aprobar el comprobante recibido"
                                 >
                                   Aprobar
                                 </button>
@@ -652,6 +692,15 @@ const PagosPage = () => {
                                 title="Comparar el comprobante con el pago"
                               >
                                 Auditar
+                              </button>
+                            )}
+                            {p.metodo_pago !== "efectivo" && (
+                              <button
+                                className="btn-secondary btn-sm"
+                                onClick={() => verQr(p)}
+                                title="Ver el QR de este pago"
+                              >
+                                Ver QR
                               </button>
                             )}
                             <button className="btn-secondary btn-sm" onClick={() => descargarRecibo(p)}>
@@ -1086,6 +1135,51 @@ const PagosPage = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* ===== QR DE PAGO DIGITAL ===== */}
+      <Modal
+        isOpen={qrPago !== null}
+        onClose={() => setQrPago(null)}
+        title="QR de pago"
+      >
+        {qrPago && (
+          <div style={{ textAlign: "center" }}>
+            <p className="hint">
+              Muestra este código al cliente para que complete el pago con{" "}
+              {qrPago.metodo}. El pago queda pendiente hasta validar el comprobante.
+            </p>
+            <img
+              src={qrPago.url}
+              alt={`QR del pago #${qrPago.idPago}`}
+              style={{
+                width: "260px",
+                height: "260px",
+                margin: "12px auto",
+                display: "block",
+                background: "#fff",
+                borderRadius: "12px",
+                padding: "8px",
+              }}
+            />
+            <div className="modal-actions" style={{ justifyContent: "center" }}>
+              <a
+                className="btn-secondary"
+                href={qrPago.url}
+                download={`qr-pago-${qrPago.idPago}.png`}
+              >
+                Descargar QR
+              </a>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setQrPago(null)}
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </AppLayout>
   );

@@ -1,8 +1,10 @@
 import { useEffect, useState, useRef, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import "../App.css";
 import { useAuth } from '../context/AuthContext';
 import { AppLayout } from '../components/layout/AppLayout';
+import { pagosService } from '../services/pagos';
 import {
   DIAS_MAX_ANTICIPACION,
   DIAS_MIN_ANTICIPACION,
@@ -25,6 +27,7 @@ import {
   validarAltaCliente,
   soloDigitos,
   soloDigitosCelular,
+  assetUrl,
 } from '../utils/validaciones';
 
 // ============================================================
@@ -141,6 +144,7 @@ function validaReserva(datos: { fecha: string; hora: string; duracion: unknown }
 // ============================================================
 function ReservasPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   // Mapeamos el usuario del AuthContext al formato que usaba el componente
   const usuario = useMemo(() => {
@@ -167,7 +171,6 @@ function ReservasPage() {
   const esStaff = esEmpleado || esAdmin;
 
   // REFS para scroll automático
-  const gestionCanchasRef = useRef<HTMLDivElement>(null);
   const gestionCategoriasRef = useRef<HTMLDivElement>(null);
   const bloqueosRef = useRef<HTMLDivElement>(null);
 
@@ -190,9 +193,10 @@ function ReservasPage() {
   const [, setReservas] = useState<Reserva[]>([]);
   const [filtroReservas] = useState<"todas" | "vigentes">("todas");
   const [reservaPagando, setReservaPagando] = useState<Reserva | null>(null);
-  const [metodoPago, setMetodoPago] = useState("efectivo");
+  const [metodoPago, setMetodoPago] = useState("qr");
   const [metodoReserva, setMetodoReserva] = useState("qr");
   const [modalReserva, setModalReserva] = useState(false);
+  const [qrPago, setQrPago] = useState<{ url: string; idPago: number; metodo: string } | null>(null);
 
   // EMPLEADO / ADMIN
   const [reservasAdmin, setReservasAdmin] = useState<ReservaAdmin[]>([]);
@@ -251,25 +255,6 @@ function ReservasPage() {
     tipo: "success" | "error" | "info";
   } | null>(null);
 
-  // GESTIÓN CANCHAS
-  const [verGestionCanchas, setVerGestionCanchas] = useState(false);
-  const [modalCancha, setModalCancha] = useState(false);
-  const [canchaEditando, setCanchaEditando] = useState<Cancha | null>(null);
-  const [canFormNombre, setCanFormNombre] = useState("");
-  const [canFormDeporte, setCanFormDeporte] = useState("");
-  const [canFormPrecio, setCanFormPrecio] = useState("");
-  const [canFormTechada, setCanFormTechada] = useState(false);
-  const [canFormUbicacion, setCanFormUbicacion] = useState("");
-  const [canFormSuperficie, setCanFormSuperficie] = useState("");
-  const [canFormCategoria, setCanFormCategoria] = useState("");
-  const [canFormEstado, setCanFormEstado] = useState("disponible");
-  const [canFormMotivo, setCanFormMotivo] = useState("");
-  const [canFormImagen, setCanFormImagen] = useState("");
-  const [canMensaje, setCanMensaje] = useState<{
-    texto: string;
-    tipo: "success" | "error" | "info";
-  } | null>(null);
-
   // GESTIÓN CATEGORÍAS
   const [verGestionCategorias, setVerGestionCategorias] = useState(false);
   const [modalCategoria, setModalCategoria] = useState(false);
@@ -284,12 +269,6 @@ function ReservasPage() {
   // ============================================================
   // SCROLL AUTOMÁTICO
   // ============================================================
-  useEffect(() => {
-    if (verGestionCanchas && gestionCanchasRef.current) {
-      setTimeout(() => gestionCanchasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
-    }
-  }, [verGestionCanchas]);
-
   useEffect(() => {
     if (verGestionCategorias && gestionCategoriasRef.current) {
       setTimeout(() => gestionCategoriasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
@@ -313,12 +292,6 @@ function ReservasPage() {
   // ============================================================
   // CARGA INICIAL
   // ============================================================
-  const cargarCanchas = () => {
-    axios.get<Cancha[]>("http://127.0.0.1:5000/api/canchas")
-      .then((res) => setCanchas(res.data))
-      .catch(() => setError("No se pudo conectar con el backend."));
-  };
-
   const cargarCategorias = () => {
     axios.get<Categoria[]>("http://127.0.0.1:5000/api/categorias")
       .then((res) => setCategorias(res.data))
@@ -474,7 +447,7 @@ function ReservasPage() {
     }
   }
 
-  setMensajeReserva({ texto: "Procesando...", tipo: "info" });
+    setMensajeReserva({ texto: "Procesando...", tipo: "info" });
 
   try {
     const response = await axios.post("http://127.0.0.1:5000/api/reservas", {
@@ -485,12 +458,48 @@ function ReservasPage() {
       duracion: parseFloat(duracion),
       metodo_pago: metodoReserva,
     });
+    const idReserva = response.data.id_reserva;
+    const metodo = response.data.metodo_pago || metodoReserva;
     setMensajeReserva({
-      texto: `✅ ${response.data.mensaje} Monto a pagar: Bs ${response.data.monto_total}.`,
+      texto: `✅ Reserva creada. Monto a pagar: Bs ${response.data.monto_total}. Generando QR...`,
       tipo: "success",
     });
-    setMetodoPago(response.data.metodo_pago || metodoReserva);
+    setMetodoPago(metodo);
     cargarReservas();
+
+    // La reserva nace en estado "pendiente": el cliente todavía debe pagar.
+    // Registramos el pago con el método elegido y mostramos el QR aquí mismo,
+    // sin obligarlo a ir al modal "Pagar" aparte.
+    if (metodo !== "efectivo" && idReserva) {
+      try {
+        const pago = await axios.post(
+          `http://127.0.0.1:5000/api/reservas/${idReserva}/pagar`,
+          { metodo_pago: metodo },
+        );
+        setMensajeReserva({
+          texto: `✅ ${pago.data.mensaje} Monto: Bs ${pago.data.monto_pagado}.`,
+          tipo: "success",
+        });
+        cargarReservas();
+        if (pago.data.id_pago) {
+          const url = await pagosService.qrPago(pago.data.id_pago);
+          setQrPago({ url, idPago: pago.data.id_pago, metodo });
+        }
+      } catch (errPago: any) {
+        setMensajeReserva({
+          texto:
+            `⚠️ Reserva #${idReserva} creada, pero no se pudo registrar el pago: ` +
+            (errPago.response?.data?.error || "error inesperado") +
+            ". Usa el botón Pagar de la reserva.",
+          tipo: "error",
+        });
+      }
+    } else {
+      setMensajeReserva({
+        texto: `✅ ${response.data.mensaje} Monto a pagar: Bs ${response.data.monto_total}.`,
+        tipo: "success",
+      });
+    }
   } catch (err: any) {
     const msg =
       err.response?.data?.error ||
@@ -521,6 +530,16 @@ function ReservasPage() {
       alert(`✅ ${r.data.mensaje}\nMonto pagado: Bs ${r.data.monto_pagado}`);
       setReservaPagando(null);
       cargarReservas();
+      // Los pagos digitales quedan pendientes de validación: mostramos el QR
+      // con los datos de la operación para que el cliente lo escanee.
+      if (metodoPago !== "efectivo" && r.data.id_pago) {
+        try {
+          const url = await pagosService.qrPago(r.data.id_pago);
+          setQrPago({ url, idPago: r.data.id_pago, metodo: metodoPago });
+        } catch {
+          /* si falla el QR, el pago ya quedó registrado igual */
+        }
+      }
     } catch (err: any) {
       alert(`❌ ${err.response?.data?.error || "Error al procesar el pago."}`);
     }
@@ -633,6 +652,16 @@ function ReservasPage() {
         tipo: "success",
       });
       cargarReservasAdmin();
+      // Pago digital en ventanilla: mostramos el QR con los datos de la
+      // operación para que el cliente lo escanee desde su teléfono.
+      if (presMetodoPago !== "efectivo" && r.data.id_pago) {
+        try {
+          const url = await pagosService.qrPago(r.data.id_pago);
+          setQrPago({ url, idPago: r.data.id_pago, metodo: presMetodoPago });
+        } catch {
+          /* el pago y la reserva ya quedaron registrados */
+        }
+      }
     } catch (err: any) {
       setPresMensaje({
         texto: `❌ ${err.response?.data?.error || "Error al crear la reserva."}`,
@@ -785,89 +814,6 @@ function ReservasPage() {
     }
   };
 
-  // ---------- GESTIÓN CANCHAS ----------
-  const abrirModalCancha = (cancha?: Cancha) => {
-    if (cancha) {
-      setCanchaEditando(cancha);
-      setCanFormNombre(cancha.nombre);
-      setCanFormDeporte(cancha.deporte);
-      setCanFormPrecio(String(cancha.precio_hora));
-      setCanFormTechada(cancha.techada);
-      setCanFormUbicacion(cancha.ubicacion || "");
-      setCanFormSuperficie(cancha.superficie || "");
-      setCanFormCategoria(String(cancha.id_categoria || ""));
-      setCanFormEstado(cancha.estado);
-      setCanFormMotivo("");
-      setCanFormImagen(cancha.imagen_url || "");
-    } else {
-      setCanchaEditando(null);
-      setCanFormNombre("");
-      setCanFormDeporte("Fútbol");
-      setCanFormPrecio("");
-      setCanFormTechada(false);
-      setCanFormUbicacion("");
-      setCanFormSuperficie("");
-      setCanFormCategoria(categorias[0]?.id_categoria.toString() || "");
-      setCanFormEstado("disponible");
-      setCanFormMotivo("");
-      setCanFormImagen("");
-    }
-    setCanMensaje(null);
-    setModalCancha(true);
-  };
-
-  const handleGuardarCancha = async (e: any) => {
-    e.preventDefault();
-    if (!usuario?.id_administrador) {
-      setCanMensaje({ texto: "❌ Solo admin.", tipo: "error" });
-      return;
-    }
-    setCanMensaje({ texto: "Guardando...", tipo: "info" });
-    const datos = {
-      nombre_cancha: canFormNombre,
-      tipo_deporte: canFormDeporte,
-      precio_hora: parseFloat(canFormPrecio),
-      techada: canFormTechada,
-      ubicacion: canFormUbicacion,
-      superficie: canFormSuperficie,
-      id_categoria: parseInt(canFormCategoria),
-      id_administrador: usuario.id_administrador,
-      estado: canFormEstado,
-      motivo: canFormMotivo,
-      imagen_url: canFormImagen,
-    };
-    try {
-      if (canchaEditando) {
-        await axios.put(`http://127.0.0.1:5000/api/admin/canchas/${canchaEditando.id}`, datos);
-        setCanMensaje({ texto: "✅ Cancha actualizada", tipo: "success" });
-      } else {
-        await axios.post("http://127.0.0.1:5000/api/admin/canchas", datos);
-        setCanMensaje({ texto: "✅ Cancha creada", tipo: "success" });
-      }
-      cargarCanchas();
-      setTimeout(() => {
-        setModalCancha(false);
-        setCanMensaje(null);
-      }, 1200);
-    } catch (err: any) {
-      setCanMensaje({
-        texto: `❌ ${err.response?.data?.error || "Error al guardar."}`,
-        tipo: "error",
-      });
-    }
-  };
-
-  const handleEliminarCancha = async (id: number, nombre: string) => {
-    if (!confirm(`¿Desactivar la cancha "${nombre}"?`)) return;
-    try {
-      const res = await axios.delete(`http://127.0.0.1:5000/api/admin/canchas/${id}`);
-      alert(`✅ ${res.data?.mensaje || "Operación completada."}`);
-      cargarCanchas();
-    } catch (err: any) {
-      alert(`❌ ${err.response?.data?.error || "Error."}`);
-    }
-  };
-
   // ---------- GESTIÓN CATEGORÍAS ----------
   const abrirModalCategoria = (cat?: Categoria) => {
     if (cat) {
@@ -960,7 +906,7 @@ function ReservasPage() {
                   }}
                 >
                   {c.imagen_url ? (
-                    <img className="cancha-imagen" src={c.imagen_url} alt={c.nombre} />
+                    <img className="cancha-imagen" src={assetUrl(c.imagen_url)} alt={c.nombre} />
                   ) : (
                     <div className="cancha-imagen cancha-imagen-placeholder">🏟️</div>
                   )}
@@ -1081,9 +1027,6 @@ function ReservasPage() {
             <button className="btn-primary" onClick={abrirModalReservaPresencial}>➕ Reserva Presencial</button>
             <button className="btn-success" onClick={abrirModalRegistrarCliente}>👤 Registrar Cliente</button>
             <button className="btn-warning" onClick={abrirModalBloqueo}>🔒 Bloquear Cancha</button>
-            <button className={verGestionCanchas ? "btn-secondary" : "btn-primary"} onClick={() => setVerGestionCanchas(!verGestionCanchas)} style={{ background: verGestionCanchas ? "#6b7280" : "#0F7F82" }}>
-              🏟️ {verGestionCanchas ? "Ocultar Canchas" : "Gestionar Canchas"}
-            </button>
             <button className={verGestionCategorias ? "btn-secondary" : "btn-primary"} onClick={() => setVerGestionCategorias(!verGestionCategorias)} style={{ background: verGestionCategorias ? "#6b7280" : "#0F7F82" }}>
               🏷️ {verGestionCategorias ? "Ocultar Categorías" : "Categorías"}
             </button>
@@ -1135,54 +1078,6 @@ function ReservasPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
-          )}
-
-          {/* GESTIÓN DE CANCHAS */}
-          {verGestionCanchas && (
-            <div ref={gestionCanchasRef}>
-              <hr className="divider" />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}>
-                <h2 className="section-title" style={{ marginBottom: 0 }}>🏟️ Gestión de Canchas</h2>
-                <button className="btn-primary" onClick={() => abrirModalCancha()}>➕ Nueva Cancha</button>
-              </div>
-              <div className="tabla-wrapper">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>ID</th><th>Foto</th><th>Nombre</th><th>Deporte</th><th>Categoría</th><th>Ubicación</th><th>Superficie</th><th>Precio/h</th><th>Techada</th><th>Estado</th><th style={{ textAlign: "center" }}>Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {canchas.map((c) => (
-                      <tr key={c.id}>
-                        <td><strong style={{ color: "var(--color-primary)" }}>#{c.id}</strong></td>
-                        <td>
-                          {c.imagen_url ? (
-                            <img className="cancha-thumb" src={c.imagen_url} alt={c.nombre} />
-                          ) : (
-                            <span className="cancha-thumb cancha-thumb-placeholder">🏟️</span>
-                          )}
-                        </td>
-                        <td><strong>{c.nombre}</strong></td>
-                        <td>{c.deporte}</td>
-                        <td>{c.categoria || "—"}</td>
-                        <td style={{ fontSize: "0.85rem" }}>{c.ubicacion || "—"}</td>
-                        <td style={{ fontSize: "0.85rem" }}>{c.superficie || "—"}</td>
-                        <td>Bs {c.precio_hora}</td>
-                        <td>{c.techada ? "✅" : "❌"}</td>
-                        <td><span className={`badge ${c.estado}`}>{c.estado}</span></td>
-                        <td>
-                          <div className="acciones">
-                            <button className="btn-warning btn-sm" onClick={() => abrirModalCancha(c)}>✏️</button>
-                            <button className="btn-danger btn-sm" onClick={() => handleEliminarCancha(c.id, c.nombre)}>🗑️</button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             </div>
           )}
 
@@ -1291,15 +1186,19 @@ function ReservasPage() {
                 <span className={`badge ${c.estado}`}>{c.estado}</span>
               </td>
               <td>
-                <div className="acciones">
-                  <button
-                    className="btn-warning btn-sm"
-                    onClick={() => abrirModalCancha(c)}
-                    title="Editar cancha para cambiar su estado"
-                  >
-                    ✏️ Cambiar estado
-                  </button>
-                </div>
+                {esAdmin ? (
+                  <div className="acciones">
+                    <button
+                      className="btn-warning btn-sm"
+                      onClick={() => navigate("/admin/canchas")}
+                      title="Gestionar esta cancha"
+                    >
+                      ✏️ Gestionar
+                    </button>
+                  </div>
+                ) : (
+                  <span style={{ color: "var(--color-text-dim)" }}>—</span>
+                )}
               </td>
             </tr>
           ))}
@@ -1419,10 +1318,9 @@ function ReservasPage() {
               <div className="form-group">
                 <label>Método de pago</label>
                 <select value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)} required>
-                  <option value="efectivo">💵 Efectivo</option>
+                  <option value="qr">📱 QR</option>
                   <option value="tarjeta">💳 Tarjeta</option>
                   <option value="transferencia">🏦 Transferencia</option>
-                  <option value="qr">📱 QR</option>
                 </select>
               </div>
               <div className="modal-actions">
@@ -1430,6 +1328,42 @@ function ReservasPage() {
                 <button type="button" className="btn-secondary" onClick={() => setReservaPagando(null)}>Cancelar</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: QR DE PAGO */}
+      {qrPago && (
+        <div className="modal-overlay" onClick={() => setQrPago(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ textAlign: "center" }}>
+            <h3>📱 QR de pago</h3>
+            <p className="hint">
+              Escanea este código para completar el pago con {qrPago.metodo}. Tu pago
+              quedará pendiente hasta que el personal lo valide.
+            </p>
+            <img
+              src={qrPago.url}
+              alt={`QR del pago #${qrPago.idPago}`}
+              style={{
+                width: "260px",
+                height: "260px",
+                margin: "12px auto",
+                display: "block",
+                background: "#fff",
+                borderRadius: "12px",
+                padding: "8px",
+              }}
+            />
+            <div className="modal-actions" style={{ justifyContent: "center" }}>
+              <a
+                className="btn-secondary"
+                href={qrPago.url}
+                download={`qr-pago-${qrPago.idPago}.png`}
+              >
+                Descargar QR
+              </a>
+              <button type="button" className="btn-secondary" onClick={() => setQrPago(null)}>Cerrar</button>
+            </div>
           </div>
         </div>
       )}
@@ -1484,7 +1418,7 @@ function ReservasPage() {
                   if (!mc?.imagen_url) return null;
                   return (
                     <img className="cancha-imagen-preview"
-                      src={mc.imagen_url}
+                      src={assetUrl(mc.imagen_url)}
                       alt={mc.nombre}
                       style={{ marginTop: "10px", width: "100%", height: "140px", objectFit: "cover", borderRadius: "8px", border: "1px solid var(--color-border)" }}
                     />
@@ -1555,7 +1489,7 @@ function ReservasPage() {
                   if (!pc?.imagen_url) return null;
                   return (
                     <img className="cancha-imagen-preview"
-                      src={pc.imagen_url}
+                      src={assetUrl(pc.imagen_url)}
                       alt={pc.nombre}
                       style={{ marginTop: "10px", width: "100%", height: "140px", objectFit: "cover", borderRadius: "8px", border: "1px solid var(--color-border)" }}
                     />
@@ -1662,88 +1596,6 @@ function ReservasPage() {
               </div>
             </form>
             {bloMensaje && <div className={`mensaje ${bloMensaje.tipo}`}>{bloMensaje.texto}</div>}
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: CREAR/EDITAR CANCHA */}
-      {esAdmin && modalCancha && (
-        <div className="modal-overlay" onClick={() => setModalCancha(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "550px" }}>
-            <h3>{canchaEditando ? `✏️ Editar Cancha #${canchaEditando.id}` : "➕ Nueva Cancha"}</h3>
-            <form onSubmit={handleGuardarCancha}>
-              <div className="form-group"><label>Nombre *</label><input type="text" value={canFormNombre} onChange={(e) => setCanFormNombre(e.target.value)} required minLength={2} maxLength={80} /></div>
-              <div className="form-group">
-                <label>Tipo de deporte *</label>
-                <input type="text" value={canFormDeporte} onChange={(e) => setCanFormDeporte(e.target.value)} required minLength={2} maxLength={60} />
-                <div className="quick-selects">
-                  {["Fútbol", "Básquet", "Vóley", "Tenis", "Futsal"].map((d) => <button key={d} type="button" onClick={() => setCanFormDeporte(d)}>{d}</button>)}
-                </div>
-              </div>
-              <div className="form-group"><label>Precio por hora (Bs) *</label><input type="number" step="0.01" min="0.01" value={canFormPrecio} onChange={(e) => setCanFormPrecio(e.target.value)} required /></div>
-              <div className="form-group">
-                <label>Categoría *</label>
-                <select value={canFormCategoria} onChange={(e) => setCanFormCategoria(e.target.value)} required>
-                  <option value="">Seleccione una categoría</option>
-                  {categorias.map((cat) => <option key={cat.id_categoria} value={cat.id_categoria}>{cat.nombre}</option>)}
-                </select>
-              </div>
-              <div className="form-group"><label>Ubicación</label><input type="text" value={canFormUbicacion} onChange={(e) => setCanFormUbicacion(e.target.value)} placeholder="Ej: Zona Norte" /></div>
-              <div className="form-group">
-                <label>Superficie</label>
-                <input type="text" value={canFormSuperficie} onChange={(e) => setCanFormSuperficie(e.target.value)} placeholder="Ej: Sintética, Césped natural" />
-                <div className="quick-selects">
-                  {["Sintética", "Césped Natural", "Cemento", "Madera"].map((s) => <button key={s} type="button" onClick={() => setCanFormSuperficie(s)}>{s}</button>)}
-                </div>
-              </div>
-              <div className="form-group" style={{ flexDirection: "row", alignItems: "center", gap: "10px" }}>
-                <input type="checkbox" id="techada" checked={canFormTechada} onChange={(e) => setCanFormTechada(e.target.checked)} style={{ width: "auto" }} />
-                <label htmlFor="techada" style={{ marginBottom: 0 }}>Techada</label>
-              </div>
-              {canchaEditando && (
-                <div className="form-group">
-                  <label>Estado</label>
-                  <select value={canFormEstado} onChange={(e) => setCanFormEstado(e.target.value)}>
-                    <option value="disponible">Disponible</option>
-                    <option value="mantenimiento">Mantenimiento</option>
-                    <option value="fuera_servicio">Fuera de servicio</option>
-                  </select>
-                </div>
-              )}
-              {canchaEditando && canFormEstado !== canchaEditando.estado && (
-                <div className="form-group">
-                  <label>Motivo del cambio *</label>
-                  <input type="text" value={canFormMotivo} onChange={(e) => setCanFormMotivo(e.target.value)} placeholder="Ej: mantenimiento de césped" required />
-                </div>
-              )}
-              <div className="form-group">
-                <label>Imagen (URL)</label>
-                <input type="url" value={canFormImagen} onChange={(e) => setCanFormImagen(e.target.value)} placeholder="https://..." pattern="https?://.+|\.{0}" maxLength={500} title="Debe empezar con http:// o https://" />
-                {canFormImagen ? (
-                  <img
-                    className="cancha-imagen-preview"
-                    src={canFormImagen}
-                    alt="Vista previa"
-                    style={{
-                      marginTop: "10px",
-                      width: "100%",
-                      height: "160px",
-                      objectFit: "cover",
-                      borderRadius: "8px",
-                      border: "1px solid var(--color-border)",
-                    }}
-                    onError={(e) => { (e.target as HTMLImageElement).style.opacity = "0.2"; }}
-                  />
-                ) : (
-                  <small className="hora-hint">💡 Deja vacío si no quieres foto. Ej: url de Unsplash/Pexels.</small>
-                )}
-              </div>
-              <div className="modal-actions">
-                <button type="submit" className="btn-success">Guardar</button>
-                <button type="button" className="btn-secondary" onClick={() => setModalCancha(false)}>Cancelar</button>
-              </div>
-            </form>
-            {canMensaje && <div className={`mensaje ${canMensaje.tipo}`}>{canMensaje.texto}</div>}
           </div>
         </div>
       )}
