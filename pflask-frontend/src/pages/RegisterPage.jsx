@@ -5,6 +5,7 @@ import * as yup from "yup";
 import { Link } from "react-router-dom";
 
 import { authService } from "../services/authService";
+import CampoContrasena from "../components/CampoContrasena";
 import {
   CI_RE,
   CELULAR_RE,
@@ -173,8 +174,7 @@ const RegisterPage = () => {
 
           <div className="form-group">
             <label>Contraseña</label>
-            <input
-              type="password"
+            <CampoContrasena
               autoComplete="new-password"
               placeholder="Mínimo 8 caracteres"
               {...register("password")}
@@ -189,8 +189,7 @@ const RegisterPage = () => {
 
           <div className="form-group">
             <label>Confirmar contraseña</label>
-            <input
-              type="password"
+            <CampoContrasena
               autoComplete="new-password"
               placeholder="Repite la contraseña"
               {...register("confirmPassword")}

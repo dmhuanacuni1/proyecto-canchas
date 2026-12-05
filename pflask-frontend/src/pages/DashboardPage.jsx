@@ -3,6 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import AppLayout from "../components/layout/AppLayout";
 import { api } from "../services/api";
 import { authService } from "../services/authService";
+import CampoContrasena from "../components/CampoContrasena";
 import {
   REQUISITOS_PASSWORD,
   erroresContrasena,
@@ -41,6 +42,9 @@ const DashboardPage = () => {
   const [tipoAlCrear, setTipoAlCrear] = useState("cliente");
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [filtroTexto, setFiltroTexto] = useState("");
+  const [filtroRol, setFiltroRol] = useState("todos");
+  const [filtroEstado, setFiltroEstado] = useState("todos");
 
   // Cronómetro
   const [seconds, setSeconds] = useState(0);
@@ -162,14 +166,25 @@ const DashboardPage = () => {
   };
 
   /* ---------- Gestión de usuarios (admin) ---------- */
-  const handleEliminar = async (id) => {
-    if (window.confirm("¿Estás seguro de que deseas eliminar este usuario?")) {
+  const handleDesactivar = async (id) => {
+    if (window.confirm("¿Desactivar esta cuenta? No se borrarán sus datos de la base.")) {
       try {
         await authService.eliminarUsuario(id);
-        setUsers(users.filter((u) => u.id !== id));
+        setUsers(users.map((u) => (u.id === id ? { ...u, estado: "inactivo" } : u)));
         if (editing?.id === id) setEditing(null);
       } catch (error) {
-        alert(error.response?.data?.error || "Error al eliminar el usuario.");
+        alert(error.response?.data?.error || "Error al desactivar el usuario.");
+      }
+    }
+  };
+
+  const handleHabilitar = async (id) => {
+    if (window.confirm("¿Volver a habilitar esta cuenta?")) {
+      try {
+        const updated = await authService.actualizarUsuario(id, { estado: "activo" });
+        setUsers(users.map((u) => (u.id === id ? { ...u, ...updated, estado: "activo" } : u)));
+      } catch (error) {
+        alert(error.response?.data?.error || "Error al habilitar el usuario.");
       }
     }
   };
@@ -323,6 +338,28 @@ const DashboardPage = () => {
         ]
       : []),
   ];
+
+  const hayFiltros =
+    filtroTexto.trim() !== "" || filtroRol !== "todos" || filtroEstado !== "todos";
+
+  const usuariosVisibles = users.filter((u) => {
+    if (filtroRol !== "todos" && u.rol !== filtroRol) return false;
+    const estado = u.estado === "inactivo" ? "inactivo" : "activo";
+    if (filtroEstado !== "todos" && estado !== filtroEstado) return false;
+    const q = filtroTexto.trim().toLowerCase();
+    if (!q) return true;
+    const texto = [u.nombre, u.apellido, u.username, u.email, u.ci]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return texto.includes(q);
+  });
+
+  const limpiarFiltros = () => {
+    setFiltroTexto("");
+    setFiltroRol("todos");
+    setFiltroEstado("todos");
+  };
 
   return (
     <AppLayout
@@ -724,6 +761,59 @@ const DashboardPage = () => {
                 </div>
               </div>
 
+              <div className="filtros">
+                <input
+                  type="search"
+                  placeholder="Buscar nombre, usuario, correo o CI"
+                  value={filtroTexto}
+                  onChange={(e) => setFiltroTexto(e.target.value)}
+                  style={{ flex: "1 1 220px", maxWidth: "320px" }}
+                />
+                {hayFiltros && (
+                  <button type="button" className="btn-secondary btn-sm" onClick={limpiarFiltros}>
+                    Limpiar
+                  </button>
+                )}
+              </div>
+              <div className="filtros">
+                <span className="filtro-etiqueta">Rol</span>
+                {[
+                  ["todos", "Todos"],
+                  ["cliente", "Clientes"],
+                  ["empleado", "Empleados"],
+                  ["administrador", "Administradores"],
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`filtro-btn${filtroRol === id ? " active" : ""}`}
+                    onClick={() => setFiltroRol(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="filtros">
+                <span className="filtro-etiqueta">Estado</span>
+                {[
+                  ["todos", "Todos"],
+                  ["activo", "Activos"],
+                  ["inactivo", "Inactivos"],
+                ].map(([id, label]) => (
+                  <button
+                    key={`estado-${id}`}
+                    type="button"
+                    className={`filtro-btn${filtroEstado === id ? " active" : ""}`}
+                    onClick={() => setFiltroEstado(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p style={{ margin: "0 0 12px", fontSize: "0.85rem", color: "var(--color-text-dim)" }}>
+                {usuariosVisibles.length} de {users.length} usuarios
+              </p>
+
               {errorMsg && (
                 <div className="mensaje error">{errorMsg}</div>
               )}
@@ -741,12 +831,13 @@ const DashboardPage = () => {
                         <th>Usuario</th>
                         <th>Correo</th>
                         <th>Rol</th>
+                        <th>Estado</th>
                         <th>Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {users.length > 0 ? (
-                        users.map((u) => (
+                      {usuariosVisibles.length > 0 ? (
+                        usuariosVisibles.map((u) => (
                           <tr
                             key={u.id}
                             style={
@@ -774,6 +865,7 @@ const DashboardPage = () => {
                                 {u.rol}
                               </span>
                             </td>
+                            <td>{u.estado === "inactivo" ? "Inactivo" : "Activo"}</td>
                             <td>
                               <div className="acciones">
                                 <button
@@ -782,12 +874,29 @@ const DashboardPage = () => {
                                 >
                                   Editar
                                 </button>
-                                <button
-                                  className="btn-danger btn-sm"
-                                  onClick={() => handleEliminar(u.id)}
-                                >
-                                  Eliminar
-                                </button>
+                                {u.estado === "inactivo" ? (
+                                  <button
+                                    className="btn-sm"
+                                    onClick={() => handleHabilitar(u.id)}
+                                    style={{
+                                      backgroundColor: "#eab308",
+                                      color: "#1f2937",
+                                      border: "none",
+                                      borderRadius: "6px",
+                                      cursor: "pointer",
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    Habilitar
+                                  </button>
+                                ) : (
+                                  <button
+                                    className="btn-danger btn-sm"
+                                    onClick={() => handleDesactivar(u.id)}
+                                  >
+                                    Desactivar
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -795,10 +904,12 @@ const DashboardPage = () => {
                       ) : (
                         <tr>
                           <td
-                            colSpan="6"
+                            colSpan="7"
                             style={{ textAlign: "center", color: "var(--color-text-dim)" }}
                           >
-                            No hay usuarios para mostrar.
+                            {users.length === 0
+                              ? "No hay usuarios para mostrar."
+                              : "Ningún usuario coincide con los filtros."}
                           </td>
                         </tr>
                       )}
@@ -894,8 +1005,7 @@ const DashboardPage = () => {
                   </div>
                   <div className="form-group">
                     <label>Contraseña {agregando ? "" : "(opcional):"}</label>
-                    <input
-                      type="password"
+                    <CampoContrasena
                       name="password"
                       value={form.password}
                       onChange={handleFormChange}

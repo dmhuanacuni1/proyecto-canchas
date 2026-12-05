@@ -6,6 +6,7 @@ import { useNavigate, Link } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
 import { authService } from "../services/authService";
+import CampoContrasena from "../components/CampoContrasena";
 import "./LoginInspired.css";
 
 const schema = yup
@@ -100,9 +101,8 @@ const LoginPage = () => {
               <label className="login-inspired-label" htmlFor="password">
                 Contraseña
               </label>
-              <input
+              <CampoContrasena
                 id="password"
-                type="password"
                 className="login-inspired-input"
                 placeholder="••••••••"
                 {...register("password")}
