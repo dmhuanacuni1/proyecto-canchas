@@ -1,10 +1,11 @@
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useState, useRef, useMemo, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import "../App.css";
 import { useAuth } from '../context/AuthContext';
 import { AppLayout } from '../components/layout/AppLayout';
 import { pagosService } from '../services/pagos';
+import CampoContrasena from '../components/CampoContrasena';
 import {
   DIAS_MAX_ANTICIPACION,
   DIAS_MIN_ANTICIPACION,
@@ -1551,7 +1552,7 @@ function ReservasPage() {
                 <label>Contraseña *</label>
                 {/* Era type="text": la clave se ve en pantalla mientras el
                     empleado la dicta y queda expuesta en capturas. */}
-                <input type="password" autoComplete="new-password" value={regContrasena} onChange={(e) => setRegContrasena(e.target.value)} required minLength={8} maxLength={128} />
+                <CampoContrasena autoComplete="new-password" value={regContrasena} onChange={(e: ChangeEvent<HTMLInputElement>) => setRegContrasena(e.target.value)} required minLength={8} maxLength={128} />
                 <small className="hint">{REQUISITOS_PASSWORD}</small>
               </div>
               <div className="modal-actions">

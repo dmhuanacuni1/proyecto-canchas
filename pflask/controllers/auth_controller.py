@@ -130,6 +130,7 @@ def _serialize_user_admin(usuario, persona):
         "apellido": persona.apellido if persona else None,
         "ci": persona.ci if persona else None,
         "celular": persona.celular if persona else None,
+        "estado": usuario.estado or "activo",
     }
 
 
@@ -558,37 +559,25 @@ def delete_user(user_id):
     if not user:
         return jsonify({"error": "Usuario no encontrado"}), 404
 
-    persona_id = user.id_persona
+    if user.rol == "administrador":
+        otros = Usuario.query.filter(
+            Usuario.rol == "administrador",
+            Usuario.estado == "activo",
+            Usuario.id_usuario != user.id_usuario,
+        ).count()
+        if otros == 0:
+            return jsonify({"error": "No puedes desactivar al último administrador"}), 400
+
+    # Eliminación lógica: la fila sigue en la base y deja de poder iniciar sesión.
+    user.estado = "inactivo"
     try:
-        Cliente.query.filter_by(id_usuario=user.id_usuario).delete(synchronize_session=False)
-        Administrador.query.filter_by(id_usuario=user.id_usuario).delete(synchronize_session=False)
-        Empleado.query.filter_by(id_usuario=user.id_usuario).update(
-            {"id_usuario": None}, synchronize_session=False
-        )
-        db.session.delete(user)
-        persona = db.session.get(Persona, persona_id)
-        if persona:
-            db.session.delete(persona)
         db.session.commit()
-    except IntegrityError:
-        db.session.rollback()
-        # El usuario tiene historial (reservas, etc.): se DESACTIVA en vez de borrarlo.
-        user = db.session.get(Usuario, user_id)
-        if user:
-            user.estado = "inactivo"
-            db.session.commit()
-            return jsonify({
-                "message": "El usuario tiene registros relacionados. Se desactivó la cuenta (no se borra)."
-            }), 200
-        return jsonify({
-            "error": "No se puede eliminar el usuario porque tiene registros relacionados (reservas u otros)."
-        }), 409
     except Exception:
         db.session.rollback()
-        current_app.logger.exception("Error al eliminar usuario")
-        return jsonify({"error": "No se pudo eliminar el usuario"}), 500
+        current_app.logger.exception("Error al desactivar usuario")
+        return jsonify({"error": "No se pudo desactivar el usuario"}), 500
 
-    return jsonify({"message": "Usuario eliminado"}), 200
+    return jsonify({"message": "Usuario desactivado"}), 200
 
 
 # ==========================================================

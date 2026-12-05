@@ -5,6 +5,7 @@ import * as yup from "yup";
 import { useParams, useNavigate, Link } from "react-router-dom";
 
 import { authService } from "../services/authService";
+import CampoContrasena from "../components/CampoContrasena";
 import { REQUISITOS_PASSWORD, esquemaContrasena } from "../utils/validaciones";
 
 const schema = yup
@@ -70,8 +71,7 @@ const ResetPasswordPage = () => {
         <form onSubmit={handleSubmit(onSubmit)}>
           <div className="form-group">
             <label>Nueva contraseña</label>
-            <input
-              type="password"
+            <CampoContrasena
               autoComplete="new-password"
               placeholder="Mínimo 8 caracteres"
               disabled={!tokenValido}
@@ -87,8 +87,7 @@ const ResetPasswordPage = () => {
 
           <div className="form-group">
             <label>Confirmar contraseña</label>
-            <input
-              type="password"
+            <CampoContrasena
               autoComplete="new-password"
               placeholder="Repite la contraseña"
               disabled={!tokenValido}

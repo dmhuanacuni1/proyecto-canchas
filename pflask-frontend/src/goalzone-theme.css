@@ -306,3 +306,63 @@ thead th {
 :root {
   color-scheme: light;
 }
+
+/* ---------- Contraseña con ojo ---------- */
+.campo-contrasena {
+  position: relative;
+  width: 100%;
+}
+
+.campo-contrasena input {
+  width: 100%;
+  padding-right: 46px;
+}
+
+.campo-contrasena .campo-contrasena-ojo {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-dim, #6b7280);
+  letter-spacing: 0;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.campo-contrasena .campo-contrasena-ojo:hover {
+  background: rgba(15, 127, 130, 0.1);
+  color: var(--gz-teal-900, #0f3f3f);
+  transform: translateY(-50%);
+  filter: none;
+  box-shadow: none;
+}
+
+.campo-contrasena .campo-contrasena-ojo:active {
+  transform: translateY(-50%);
+  filter: none;
+  box-shadow: none;
+}
+
+.campo-contrasena .campo-contrasena-ojo:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.filtro-etiqueta {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-dim, #6b7280);
+}
