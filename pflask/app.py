@@ -1,6 +1,8 @@
 import os
 import threading
 import time
+
+
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta
 
@@ -12,7 +14,6 @@ from sqlalchemy.exc import IntegrityError
 from flask_jwt_extended import create_access_token, JWTManager
 
 from extensions import db
-from auth.models import Persona, Usuario, Cliente, Administrador, Empleado
 
 load_dotenv()
 
@@ -258,42 +259,38 @@ def background_worker():
             time.sleep(60)
 
 
-# ============================================================
-# RUTAS DE AUTENTICACIÓN (compatibilidad con el frontend)
-# ============================================================
-@app.route("/api/login", methods=["POST"])
-def login():
-    datos = request.get_json()
-    username = datos.get("email") or datos.get("username")
-    contrasena = datos.get("password") or datos.get("contrasena")
+# ==========================================================
+# MODELO MÍNIMO DE ADMINISTRADOR
+# Necesario porque cancha.id_administrador es FK NOT NULL.
+# No se implementan rutas de administración de usuarios.
+# ==========================================================
 
-    if not username or not contrasena:
-        return jsonify({"error": "Usuario y contraseña son obligatorios."}), 400
+class Administrador(db.Model):
+    __tablename__ = "administrador"
 
-    usuario = Usuario.query.filter_by(username=username, contrasena=contrasena).first()
-    if not usuario:
-        return jsonify({"error": "Usuario o contraseña incorrectos."}), 401
+    id_administrador = db.Column(db.Integer, primary_key=True)
+    nivel_acceso = db.Column(db.String(30), nullable=False)
+    fecha_designado = db.Column(db.Date, nullable=False)
+    area_responsabilidad = db.Column(db.String(100))
+    id_usuario = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id_usuario"),
+        nullable=False,
+    )
 
-    persona = Persona.query.get(usuario.id_persona)
-    nombre_completo = f"{persona.nombre} {persona.apellido}" if persona else usuario.username
 
-    id_cliente = None
-    id_administrador = None
-    id_empleado = None
+# ==========================================================
+# RUTA DE INICIO
+# ==========================================================
 
-    if usuario.rol == "cliente":
-        c = Cliente.query.filter_by(id_usuario=usuario.id_usuario).first()
-        if c: id_cliente = c.id_cliente
-    elif usuario.rol in ("administrador", "admin"):
-        a = Administrador.query.filter_by(id_usuario=usuario.id_usuario).first()
-        if a: id_administrador = a.id_administrador
-    elif usuario.rol == "empleado":
-        e = Empleado.query.filter_by(id_usuario=usuario.id_usuario).first()
-        if e: id_empleado = e.id_empleado
+    return administrador
+# ==========================================================
+# RUTA DE INICIO
+# ==========================================================
 
-    rol_frontend = "admin" if usuario.rol == "administrador" else usuario.rol
-    token = create_access_token(identity=usuario.id_usuario)
 
+@app.get("/")
+def inicio():
     return jsonify({
         "token": token,
         "role": rol_frontend,
@@ -1042,18 +1039,25 @@ def admin_eliminar_cancha(id_cancha):
     return jsonify({"mensaje": "Cancha desactivada (fuera de servicio)"}), 200
 
 
-# ============================================================
-# AUTENTICACIÓN (registra las rutas /auth/*)
-# ============================================================
+# ==========================================================
+# EJECUCIÓN
+# ==========================================================
+
+
 from auth import register_auth
 register_auth(app)
+
+# Módulo de pagos
+from pagos import register_pagos
+register_pagos(app)
 
 
 # ============================================================
 # EJECUCIÓN
 # ============================================================
 if __name__ == "__main__":
-    worker = threading.Thread(target=background_worker, daemon=True)
-    worker.start()
-    print("🚀 Scheduler automático iniciado (cada 60s)")
-    app.run(host="127.0.0.1", port=5000, debug=True, use_reloader=False)
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        debug=True,
+    )
