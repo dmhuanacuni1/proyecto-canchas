@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import ReservasPage from './pages/ReservasPage';
+import ReportesPage from './pages/ReportesPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 function App() {
@@ -35,6 +36,16 @@ function App() {
         element={
           <ProtectedRoute>
             <ReservasPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Reportes - solo admin */}
+      <Route
+        path="/reportes"
+        element={
+          <ProtectedRoute allowedRoles={['admin', 'administrador']}>
+            <ReportesPage />
           </ProtectedRoute>
         }
       />
