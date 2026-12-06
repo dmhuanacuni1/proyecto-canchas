@@ -31,6 +31,8 @@ ESTADOS_VALIDOS_CANCHA = ("disponible", "mantenimiento", "fuera_servicio")
 ESTADOS_TERMINALES = ("cancelada", "completada", "expirada")
 ESTADOS_ACTIVOS = ("pendiente", "confirmada")
 MINUTOS_PARA_PAGAR = 15
+#: Tolerancia para reservar un horario que ya comenzo (llegada tarde).
+MINUTOS_TOLERANCIA_LLEGADA = 15
 HORAS_MAX_RESERVA = 4
 DIAS_MAX_ANTICIPACION = 15
 
@@ -71,6 +73,28 @@ def _hora(valor, nombre="hora"):
         return datetime.strptime(str(valor).strip(), "%H:%M").time()
     except (ValueError, TypeError):
         raise ValueError(f"{nombre} inválida. Use el formato HH:MM.")
+
+
+def _minutos_desde_inicio(fecha, hora_inicio):
+    """Minutos transcurridos desde el inicio del horario (negativo si es futuro)."""
+    inicio = datetime.combine(fecha, hora_inicio)
+    return (datetime.now() - inicio).total_seconds() / 60
+
+
+def _info_llegada_tardia(fecha, hora_inicio):
+    """Datos para avisar al cliente que esta reservando un horario ya iniciado."""
+    minutos = _minutos_desde_inicio(fecha, hora_inicio)
+    if not (0 < minutos <= MINUTOS_TOLERANCIA_LLEGADA):
+        return {"minutos_transcurridos": 0, "advertencia": None}
+    minutos = int(minutos)
+    return {
+        "minutos_transcurridos": minutos,
+        "advertencia": (
+            f"Reserva con llegada tardía: el horario comenzó hace {minutos} "
+            f"minuto(s). Solo se permite reservar hasta "
+            f"{MINUTOS_TOLERANCIA_LLEGADA} minutos después del inicio."
+        ),
+    }
 
 
 def _split_nombre(nombre_completo, apellido_explicit=None):
@@ -194,9 +218,11 @@ def _horarios_disponibles(id_cancha, fecha, duracion_h):
 
 
 def listar_slots(id_cancha, fecha, duracion_h=1):
-    """Slots horarios libres de la cancha, respetando su horario de atención.
+    """Slots horarios de la cancha, respetando su horario de atención.
 
-    Devuelve lista de dicts: {hora_inicio, hora_fin, disponible, motivo}.
+    Devuelve lista de dicts con hora_inicio, hora_fin, disponible, estado
+    ("libre", "ocupado", "expirado", "bloqueado" o "evento"), motivo,
+    minutos_transcurridos, precio_hora y monto_estimado.
     """
     duracion_h = float(duracion_h or 1)
     if duracion_h <= 0 or duracion_h > HORAS_MAX_RESERVA:
@@ -224,6 +250,7 @@ def listar_slots(id_cancha, fecha, duracion_h=1):
         cierre = HORA_CIERRE
 
     slots = []
+    ahora = datetime.now()
 
     actual = datetime.combine(fecha, apertura)
     limite = datetime.combine(fecha, cierre)
@@ -233,20 +260,30 @@ def listar_slots(id_cancha, fecha, duracion_h=1):
         bloqueo = _hay_bloqueo(id_cancha, fecha, h_ini, h_fin)
         choque = _encontrar_choque(id_cancha, fecha, h_ini, h_fin)
         evento = _encontrar_evento(id_cancha, fecha, h_ini, h_fin)
+        minutos_desde_inicio = (ahora - actual).total_seconds() / 60
         if bloqueo:
+            estado = "bloqueado"
             motivo = f"Bloqueada: {bloqueo.motivo}"
         elif choque:
+            estado = "ocupado"
             motivo = "Reservada"
         elif evento:
+            estado = "evento"
             motivo = f"Evento: {evento.nombre_evento}"
+        elif minutos_desde_inicio > MINUTOS_TOLERANCIA_LLEGADA:
+            estado = "expirado"
+            motivo = "Expirado: ya pasó la hora"
         else:
+            estado = "libre"
             motivo = None
         monto, _partes = _desglose(cancha, fecha, h_ini, duracion_h)
         slots.append({
             "hora_inicio": h_ini.strftime("%H:%M"),
             "hora_fin": h_fin.strftime("%H:%M"),
-            "disponible": motivo is None,
+            "disponible": estado == "libre",
+            "estado": estado,
             "motivo": motivo,
+            "minutos_transcurridos": max(0, int(minutos_desde_inicio)),
             "precio_hora": _precio_slot(cancha, fecha, h_ini),
             "monto_estimado": monto,
         })
@@ -329,7 +366,8 @@ def _validaciones_reserva(fecha_reserva, hora_inicio, hora_fin, duracion_h=None,
     """VALIDACIONES EN ORDEN (documento de lógica de negocio).
 
     1. La cancha está Disponible.
-    2. La fecha está entre 1 y 15 días de anticipación.
+    2. La fecha está entre hoy y 15 días de anticipación. Para el mismo día se
+       permite reservar hasta 15 minutos después del inicio del horario.
     3. La duración es de 1 a 4 horas.
     4. El horario está dentro del horario de atención y del horario de la cancha.
     5. No hay solapamiento con reservas activas, bloqueos ni eventos.
@@ -347,11 +385,22 @@ def _validaciones_reserva(fecha_reserva, hora_inicio, hora_fin, duracion_h=None,
     else:
         cancha = None
 
-    # --- 2. Fecha entre 1 y 15 días de anticipación ---
+    # --- 2. Fecha entre hoy y 15 días de anticipación ---
     hoy = datetime.now().date()
     dias = (fecha_reserva - hoy).days
-    if dias < 1 or dias > DIAS_MAX_ANTICIPACION:
-        raise ValueError("La fecha debe estar entre 1 y 15 días de anticipación.")
+    if dias < 0 or dias > DIAS_MAX_ANTICIPACION:
+        raise ValueError(
+            f"La fecha debe estar entre hoy y {DIAS_MAX_ANTICIPACION} días "
+            "de anticipación."
+        )
+    # El cliente puede llegar hasta 15 minutos tarde respecto al inicio.
+    minutos_tarde = _minutos_desde_inicio(fecha_reserva, hora_inicio)
+    if minutos_tarde > MINUTOS_TOLERANCIA_LLEGADA:
+        raise ValueError(
+            f"Ese horario ya comenzó hace {int(minutos_tarde)} minuto(s). "
+            "Solo se puede reservar hasta "
+            f"{MINUTOS_TOLERANCIA_LLEGADA} minutos después del inicio."
+        )
 
     # --- 3. Duración entre 1 y 4 horas ---
     if duracion_h is not None:
@@ -457,16 +506,16 @@ def crear_reserva(datos, current_user=None):
 
     # El cliente debe decidir como paga ANTES de reservar. Como el complejo esta
     # cerrado no hay ventanilla, asi que el efectivo queda descartado y solo se
-    # aceptan metodos digitales.
+    # acepta el pago por QR.
     metodo_pago = (datos.get("metodo_pago") or "").strip().lower()
     if metodo_pago == "efectivo":
         raise ValueError(
             "No se puede reservar con efectivo porque el complejo de canchas está "
-            "cerrado. Elige QR, transferencia o tarjeta."
+            "cerrado. Elige QR."
         )
     if metodo_pago not in METODOS_DIGITALES:
         raise ValueError(
-            "Elige un método de pago válido para reservar: QR, transferencia o tarjeta."
+            "Elige un método de pago válido para reservar: QR."
         )
 
     id_cliente = datos.get("id_cliente")
@@ -518,6 +567,7 @@ def crear_reserva(datos, current_user=None):
     # Aviso al administrador de la nueva reserva.
     _notificar("avisar_administradores", "nueva_reserva", nueva)
 
+    llegada = _info_llegada_tardia(fecha_reserva, hora_inicio)
     return {
         "mensaje": "Reserva creada. Tienes 15 minutos para pagar antes de que expire.",
         "id_reserva": nueva.id_reserva,
@@ -526,6 +576,7 @@ def crear_reserva(datos, current_user=None):
         "estado": "pendiente",
         "expira_en": nueva.expira_en.isoformat() if nueva.expira_en else None,
         "desglose": _desglose(cancha, fecha_reserva, hora_inicio, duracion_h)[1],
+        **llegada,
     }
 
 
@@ -562,7 +613,7 @@ def crear_reserva_presencial(datos, current_user=None):
 
     metodo = (datos.get("metodo_pago") or "efectivo").strip().lower()
     if metodo not in METODOS_PAGO_VALIDOS:
-        raise ValueError("Método de pago inválido.")
+        raise ValueError("Método de pago inválido. Use efectivo o QR.")
 
     id_empleado = datos.get("id_empleado")
     if id_empleado not in (None, ""):
@@ -656,6 +707,7 @@ def crear_reserva_presencial(datos, current_user=None):
         _cancelar_reserva_sin_pago(nueva, f"Pago no registrado: {exc}", id_usuario)
         raise
 
+    llegada = _info_llegada_tardia(fecha_reserva, hora_inicio)
     return {
         "mensaje": (
             "Reserva presencial creada y confirmada."
@@ -668,6 +720,7 @@ def crear_reserva_presencial(datos, current_user=None):
         "estado": pago.get("estado_reserva") or nueva.estado_reserva,
         "estado_pago": pago["estado_pago"],
         "metodo_pago": metodo,
+        **llegada,
     }
 
 
@@ -728,6 +781,7 @@ def listar_reservas_historial(id_cliente):
             "hora_fin": str(r.hora_fin)[:5],
             "estado": r.estado_reserva,
             "motivo_cancelacion": r.motivo_cancelacion,
+            "expira_en": r.expira_en.isoformat() if r.expira_en else None,
             "cancha": {
                 "id": c.id_cancha,
                 "id_cancha": c.id_cancha,
@@ -846,8 +900,8 @@ def pagar_reserva(id_reserva, metodo, id_usuario=None, referencia=None):
 
     El flujo real vive en pagos_service (saldo, idempotencia, estados). Aqui
     solo se resuelve la reserva: efectivo se aprueba de inmediato, mientras que
-    QR o transferencia quedan pendientes de validacion del empleado. La reserva
-    pasa a Confirmada unicamente cuando el saldo llega a 0.
+    el QR queda pendiente de validacion del empleado. La reserva pasa a
+    Confirmada unicamente cuando el saldo llega a 0.
     """
     from services import pagos_service
 
@@ -869,7 +923,7 @@ def pagar_reserva(id_reserva, metodo, id_usuario=None, referencia=None):
 
     metodo = (metodo or "").strip().lower()
     if metodo not in METODOS_PAGO_VALIDOS:
-        raise ValueError("Método de pago inválido.")
+        raise ValueError("Método de pago inválido. Use efectivo o QR.")
 
     saldo = pagos_service.saldo_reserva(id_reserva)
     if saldo <= 0:
@@ -900,9 +954,9 @@ def pagar_reserva(id_reserva, metodo, id_usuario=None, referencia=None):
         datos["id_turno"] = turno.id_turno
         resultado = pagos_service.registrar_pago_efectivo(datos, id_usuario)
     else:
-        # QR, tarjeta o transferencia sin comprobante adjunto: queda pendiente
-        # de validacion del empleado. La referencia se genera sola si no llega
-        # (ver pagos_service.registrar_comprobante).
+        # QR sin comprobante adjunto: queda pendiente de validacion del
+        # empleado. La referencia se genera sola si no llega (ver
+        # pagos_service.registrar_comprobante).
         resultado = pagos_service.registrar_comprobante(datos, None, id_usuario)
 
     pago = resultado["pago"]

@@ -9,7 +9,7 @@ export type EstadoPago =
   | "expirado"
   | "devuelto";
 
-export type MetodoPago = "efectivo" | "qr" | "transferencia" | "tarjeta";
+export type MetodoPago = "efectivo" | "qr";
 
 export interface Pago {
   id_pago: number;

@@ -1,8 +1,8 @@
 """Modulo 4: Gestion de Pagos.
 
-Cubre el documento: efectivo en caja, comprobantes QR/transferencia con
-validacion real del archivo, saldo con anticipos, idempotencia, expiracion,
-devoluciones solicitadas, arqueo y cierre de caja, recibo PDF y auditoria.
+Cubre el documento: efectivo en caja, pagos con QR y comprobante con validacion
+real del archivo, saldo con anticipos, idempotencia, expiracion, devoluciones
+solicitadas, arqueo y cierre de caja, recibo PDF y auditoria.
 """
 
 import hashlib
@@ -25,7 +25,7 @@ from models.pago import (
     ESTADOS_PAGO,
     ESTADOS_TERMINALES_PAGO,
     ETIQUETA_ESTADO,
-    METODOS_DIGITALES,
+    METODOS_PAGO_HISTORICOS,
     METODOS_PAGO_VALIDOS,
     DevolucionSolicitud,
     Pago,
@@ -52,7 +52,7 @@ EXTENSION_POR_TIPO = {
 }
 
 #: Minutos que un comprobante puede esperar la validacion del empleado.
-MINUTOS_VIGENCIA_COMPROBANTE = 60 * 24
+MINUTOS_VIGENCIA_COMPROBANTE = 15
 
 
 # ============================================================
@@ -138,6 +138,46 @@ def _sincronizar_reserva(reserva):
     elif _tiene_pago_en_curso(reserva.id_reserva):
         reserva.expira_en = None
     return reserva
+
+
+# ============================================================
+# NOTIFICACIONES Y PLAZO DE PAGO
+# ============================================================
+def _notificar(funcion, *args, **kwargs):
+    """Encola una notificación. Nunca debe tumbar el flujo de pagos.
+
+    Si el módulo de Notificaciones no está disponible (o no existe la función
+    concreta), solo se avisa por consola y el flujo sigue.
+    """
+    try:
+        from services import notificaciones_service
+        return getattr(notificaciones_service, funcion)(*args, **kwargs)
+    except Exception as ex:  # noqa: BLE001
+        print(f"[NOTIFICACION OMITIDA] {ex}")
+        return None
+
+
+def _reactivar_plazo_pago(reserva):
+    """Devuelve a la reserva pendiente la ventana de 15 min para pagar.
+
+    Solo si NO queda otro pago en curso (aprobado o por validar): si el
+    cliente ya está reintentando, no se le debe poner otro reloj encima.
+    """
+    if reserva is None or reserva.estado_reserva != "pendiente":
+        return
+    if _tiene_pago_en_curso(reserva.id_reserva):
+        return
+    from services.reservas_service import MINUTOS_PARA_PAGAR
+    reserva.expira_en = datetime.now() + timedelta(minutes=MINUTOS_PARA_PAGAR)
+
+
+def _avisar_plazo_pago(reserva, motivo):
+    """Avisa al cliente que tiene 15 min para pagar tras un rechazo/expiración.
+
+    La función ``avisar_tiempo_para_pagar`` debe existir en
+    ``notificaciones_service``; si no, ``_notificar`` lo omite silenciosamente.
+    """
+    _notificar("avisar_tiempo_para_pagar", reserva, motivo=motivo, commit=False)
 
 
 # ============================================================
@@ -230,8 +270,12 @@ def previsualizar_arqueo(id_turno):
     cantidad_devoluciones = int(fila[1] or 0)
     esperado = round(esperado - total_devuelto, 2)
 
-    digitales = {m: 0.0 for m in METODOS_DIGITALES}
-    for metodo in METODOS_DIGITALES:
+    # El arqueo incluye metodos retirados para no perder los pagos historicos.
+    metodos_digitales = tuple(
+        m for m in METODOS_PAGO_HISTORICOS if m != "efectivo"
+    )
+    digitales = {m: 0.0 for m in metodos_digitales}
+    for metodo in metodos_digitales:
         digitales[metodo] = round(
             float(
                 db.session.execute(
@@ -376,9 +420,7 @@ def _guardar_comprobante(archivo, id_reserva, id_pago=None):
 def _validar_metodo(metodo):
     metodo = (metodo or "").strip().lower()
     if metodo not in METODOS_PAGO_VALIDOS:
-        raise ValueError(
-            "Método de pago no válido. Use: efectivo, qr, transferencia o tarjeta."
-        )
+        raise ValueError("Método de pago no válido. Use: efectivo o qr.")
     return metodo
 
 
@@ -441,7 +483,7 @@ def _referencia_auto(metodo, datos):
 
 
 def registrar_comprobante(datos, archivo, id_usuario=None):
-    """QR, transferencia o tarjeta.
+    """Pago con QR.
 
     Sin archivo el pago queda 'pendiente': es la intencion de pago del cliente
     y el comprobante se puede adjuntar despues. Con archivo pasa directo a
@@ -455,9 +497,9 @@ def registrar_comprobante(datos, archivo, id_usuario=None):
     if not (datos.get("referencia") or "").strip():
         datos["referencia"] = _referencia_auto(metodo, datos)
 
-    # Todo pago digital (QR, tarjeta o transferencia) queda a la espera de que
-    # el empleado lo valide, haya o no comprobante adjunto: el empleado siempre
-    # confirma el cobro antes de dar la reserva por pagada.
+    # Todo pago con QR queda a la espera de que el empleado lo valide, haya o
+    # no comprobante adjunto: el empleado siempre confirma el cobro antes de
+    # dar la reserva por pagada.
     return _crear_pago(
         datos,
         metodo=metodo,
@@ -468,17 +510,21 @@ def registrar_comprobante(datos, archivo, id_usuario=None):
 
 
 def adjuntar_comprobante(id_pago, archivo, id_usuario=None):
-    """El cliente adjunta el comprobante a un pago que quedó pendiente."""
+    """El cliente adjunta el comprobante a un pago."""
     pago = db.session.get(Pago, id_pago)
     if not pago:
         raise ValueError("El pago no existe.")
     if pago.metodo_pago == "efectivo":
         raise ValueError("El efectivo no lleva comprobante adjunto.")
-    if pago.estado_pago != ESTADO_PENDIENTE:
+
+    # Solo bloqueamos si ya expiró, fue rechazado o ya tiene archivo.
+    if pago.estado_pago in (ESTADO_EXPIRADO, ESTADO_RECHAZADO):
         raise ValueError(
-            f"Solo se adjunta comprobante a pagos pendientes (estado actual: "
-            f"'{pago.estado_pago}')."
+            f"El pago ya no admite comprobantes (estado actual: '{pago.estado_pago}')."
         )
+
+    if pago.comprobante:
+        raise ValueError("Este pago ya tiene un comprobante adjunto.")
     if not archivo:
         raise ValueError("Debes adjuntar el archivo del comprobante.")
 
@@ -488,6 +534,8 @@ def adjuntar_comprobante(id_pago, archivo, id_usuario=None):
     pago.content_type = meta["content_type"]
     pago.tamano_bytes = meta["tamano_bytes"]
     pago.nombre_original = meta["nombre_original"]
+    
+    # Nos aseguramos de que pase a validación
     pago.estado_pago = ESTADO_PENDIENTE_VALIDACION
 
     try:
@@ -635,6 +683,9 @@ def _empleado_de_usuario(id_usuario):
 
 
 def aprobar_pago(id_pago, id_usuario=None, observacion=None):
+    # Lazy: si había pagos vencidos sin validar, se expiran antes de seguir.
+    expirar_pagos_vencidos()
+
     pago = db.session.get(Pago, id_pago)
     if not pago:
         raise ValueError("El pago no existe.")
@@ -678,7 +729,12 @@ def aprobar_pago(id_pago, id_usuario=None, observacion=None):
 
 
 def rechazar_pago(id_pago, motivo, id_usuario=None):
-    """El rechazo SIEMPRE exige motivo."""
+    """El rechazo SIEMPRE exige motivo.
+
+    Tras el rechazo se reactiva la ventana de 15 min de la reserva (si sigue
+    pendiente y no hay otro pago en curso) y se avisa al cliente para que
+    pueda reintentar.
+    """
     motivo = (motivo or "").strip()
     if not motivo:
         raise ValueError("El rechazo del pago requiere un motivo.")
@@ -697,17 +753,29 @@ def rechazar_pago(id_pago, motivo, id_usuario=None):
     pago.fecha_validacion = datetime.now()
     pago.id_usuario_validador = id_usuario
 
+    reserva = db.session.get(Reserva, pago.id_reserva)
+
     _historial_reserva(
         pago.id_reserva,
         "pago_rechazado",
         f"Pago {pago.id_pago} rechazado. Motivo: {motivo}.",
         id_usuario,
     )
+    _sincronizar_reserva(reserva)
+
+    # Se devuelve la ventana de 15 min y se avisa al cliente para que reintente.
+    if reserva is not None:
+        _reactivar_plazo_pago(reserva)
+        if reserva.estado_reserva == "pendiente" and reserva.expira_en:
+            _avisar_plazo_pago(reserva, f"Pago rechazado: {motivo}")
+
     db.session.commit()
     return {
         "mensaje": "Pago rechazado.",
         "pago": pago.to_dict(),
         "saldo_reserva": saldo_reserva(pago.id_reserva),
+        "estado_reserva": reserva.estado_reserva if reserva else None,
+        "expira_en": reserva.expira_en.isoformat() if reserva and reserva.expira_en else None,
     }
 
 
@@ -715,12 +783,7 @@ def rechazar_pago(id_pago, motivo, id_usuario=None):
 # EXPIRACION
 # ============================================================
 def expirar_pagos_vencidos():
-    """El pago no completado a tiempo expira y avisa a Reservas.
-
-    El plazo corre desde ``Pago.fecha_pago`` y no desde ``Reserva.expira_en``:
-    la reserva deja de caducar en cuanto el cliente registra un pago, asi que
-    un comprobante que el empleado nunca valida tiene que vencer por su cuenta.
-    """
+    """Expira los comprobantes que el empleado no validó a tiempo."""
     ahora = datetime.now()
     limite = ahora - timedelta(minutes=MINUTOS_VIGENCIA_COMPROBANTE)
     pagos = Pago.query.filter(
@@ -841,7 +904,15 @@ def _preparar_solicitud_devolucion(id_pago, motivo, monto=None, current_user=Non
 
 
 def solicitar_devolucion(id_pago, motivo, monto=None, current_user=None):
-    """El cliente solicita la devolucion, solo sobre pagos aprobados."""
+    """El cliente NO puede solicitar devolución por ahora (iteración de pagos
+    pendiente). Solo staff con rol de operación."""
+    rol = getattr(current_user, "rol", None) if current_user else None
+    if rol == "cliente":
+        raise ValueError(
+            "El cliente no puede solicitar devoluciones por el momento. "
+            "Contacta con el personal del complejo."
+        )
+
     solicitud = _preparar_solicitud_devolucion(id_pago, motivo, monto, current_user)
     pago = db.session.get(Pago, solicitud.id_pago)
     _historial_reserva(
@@ -1038,6 +1109,9 @@ def listar_auditorias(id_pago=None):
 # LECTURA
 # ============================================================
 def listar_pagos(estado=None, con_detalle=False, id_cliente=None, id_reserva=None):
+    # Lazy: si quedaron comprobantes vencidos, se expiran antes de listar.
+    expirar_pagos_vencidos()
+
     if estado and estado not in ESTADOS_PAGO:
         raise ValueError(
             "Estado no válido. Use: " + ", ".join(ESTADOS_PAGO) + "."
@@ -1081,6 +1155,9 @@ def pago_detalle(pago):
 
 
 def obtener_pago_por_id(id_pago, con_detalle=True):
+    # Lazy: si el pago estaba vencido, se marca antes de devolverlo.
+    expirar_pagos_vencidos()
+
     pago = db.session.get(Pago, id_pago)
     if not pago:
         raise ValueError("El pago no existe.")

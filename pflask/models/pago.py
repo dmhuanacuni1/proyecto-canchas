@@ -24,9 +24,13 @@ ESTADOS_APROBADOS = (ESTADO_APROBADO, ESTADO_DEVUELTO)
 #: Estados que ya no se pueden volver a tocar.
 ESTADOS_TERMINALES_PAGO = (ESTADO_RECHAZADO, ESTADO_EXPIRADO, ESTADO_DEVUELTO)
 
-#: El documento solo define efectivo, QR y transferencia.
-METODOS_DIGITALES = ("qr", "transferencia", "tarjeta")
+#: Metodos vigentes: efectivo en ventanilla y QR. Se retiraron transferencia y
+#: tarjeta, pero las columnas de TurnoCaja se conservan para los pagos historicos.
+METODOS_DIGITALES = ("qr",)
 METODOS_PAGO_VALIDOS = ("efectivo",) + METODOS_DIGITALES
+#: Metodos que ya no se aceptan pero pueden aparecer en pagos antiguos. Solo se
+#: usan para reportes/arqueos, nunca para validar un pago nuevo.
+METODOS_PAGO_HISTORICOS = METODOS_PAGO_VALIDOS + ("transferencia", "tarjeta")
 
 ETIQUETA_ESTADO = {
     ESTADO_PENDIENTE: "Pendiente",

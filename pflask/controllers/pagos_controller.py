@@ -234,7 +234,7 @@ def crear_pago():
 @pagos_bp.post("/comprobante")
 @require_auth()
 def subir_comprobante():
-    """El cliente adjunta el JPG/PNG/PDF del QR o la transferencia."""
+    """El cliente adjunta el JPG/PNG/PDF del comprobante del pago con QR."""
     try:
         data = _json()
         data.update(request.form.to_dict())

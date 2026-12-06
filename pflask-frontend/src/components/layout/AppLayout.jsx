@@ -2,22 +2,16 @@ import { useState } from "react";
 import { useNavigate, NavLink } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
-// El backend permite operar la caja (abrir turno, arqueo, validar pagos) tanto
-// al administrador como al empleado: ROLES_OPERACION en pagos_controller.
 const ROLES_OPERACION_UI = ["admin", "administrador", "empleado"];
 const ROLES_ADMIN_UI = ["admin", "administrador"];
 
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard", ic: "▦" },
   { to: "/eventos", label: "Eventos", ic: "✓" },
-  { to: "/reservas", label: "Reservas", ic: "▤" },
-  // Caja y pagos son el mismo modulo (PagosPage, con pestañas internas): una
-  // sola entrada al menu. /caja queda como alias que redirige a /pagos para no
-  // romper enlaces guardados.
+  { to: "/reservas", label: "Reservar Cancha", ic: "▤" },
+  { to: "/mis-reservas", label: "Mis Reservas y Pagos", ic: "📋", roles: ["cliente"] },
   { to: "/pagos", label: "Caja y Pagos", ic: "₳", roles: ROLES_OPERACION_UI },
   { to: "/admin/canchas", label: "Canchas", ic: "◉", roles: ROLES_ADMIN_UI },
-  // El empleado entra a programar eventos; editar y borrar los limita el
-  // backend al administrador.
   { to: "/admin/eventos", label: "Administración", ic: "◔", roles: ROLES_OPERACION_UI },
   { to: "/reportes", label: "Reportes", ic: "📊", roles: ROLES_ADMIN_UI },
   { to: "/analitica", label: "Analitica", ic: "◧", roles: ROLES_ADMIN_UI },
@@ -34,12 +28,16 @@ export const AppLayout = ({ children, title = "Panel", subtitle = "" }) => {
     user?.username?.[0] ||
     "U";
 
-  // "admin: true" es solo para el administrador. "roles: [...]" muestra el
-  // enlace a quien figure en la lista. Si no tiene ninguno de los dos, es
-  // visible para todos.
+  // El backend devuelve el rol en "rol" (y su alias en "role").
+  const rawRole = user?.rol || user?.role || user?.tipo_usuario || "sin_rol";
+  const userRole = String(rawRole).toLowerCase().trim();
+
   const items = NAV_ITEMS.filter((item) => {
-    if (item.admin) return ["admin", "administrador"].includes(user?.role);
-    if (item.roles) return item.roles.includes(user?.role);
+    if (item.admin) return ["admin", "administrador"].includes(userRole);
+    if (item.roles) {
+      const rolesPermitidos = item.roles.map(r => r.toLowerCase().trim());
+      return rolesPermitidos.includes(userRole);
+    }
     return true;
   });
 

@@ -23,8 +23,6 @@ type Pestana = "pagos" | "caja" | "devoluciones" | "auditoria";
 const METODOS = [
   { value: "efectivo", label: "Efectivo" },
   { value: "qr", label: "QR" },
-  { value: "transferencia", label: "Transferencia" },
-  { value: "tarjeta", label: "Tarjeta" },
 ];
 
 const FILTROS = [
@@ -233,18 +231,18 @@ const PagosPage = () => {
     }
 
     // Antes se registraba SIEMPRE como efectivo, sin mirar el método elegido:
-    // al escoger QR/tarjeta/transferencia el cobro quedaba mal clasificado (o
-    // fallaba por falta de turno de caja). Ahora cada método va por su vía.
+    // al escoger QR el cobro quedaba mal clasificado (o fallaba por falta de
+    // turno de caja). Ahora cada método va por su vía.
     const esEfectivo = form.metodo_pago === "efectivo";
     const resultado = await ejecutar(
       () =>
         esEfectivo
           ? pagosService.registrarEfectivo(datos)
-          : // Pago digital en ventanilla: queda pendiente de validación hasta
+          : // Pago con QR en ventanilla: queda pendiente de validación hasta
             // que el empleado confirme el comprobante.
             pagosService.registrarDigital({
               id_reserva: idReserva,
-              metodo_pago: form.metodo_pago as "qr" | "transferencia" | "tarjeta",
+              metodo_pago: "qr",
               monto: monto as number,
             }),
       esEfectivo
@@ -694,7 +692,7 @@ const PagosPage = () => {
                                 Auditar
                               </button>
                             )}
-                            {p.metodo_pago !== "efectivo" && (
+                            {p.metodo_pago === "qr" && (
                               <button
                                 className="btn-secondary btn-sm"
                                 onClick={() => verQr(p)}

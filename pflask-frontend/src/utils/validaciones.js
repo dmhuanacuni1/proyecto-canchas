@@ -3,7 +3,8 @@
  *
  * Estas reglas replican las del backend para que el usuario reciba el error en
  * el campo, no despues de un viaje al servidor:
- *   - servicios/reservas_service.py  (horario 06:00-23:00, 1-15 dias, 1-4 horas)
+ *   - servicios/reservas_service.py  (horario 06:00-23:00, hoy a 15 dias con
+ *                                    15 min de tolerancia, 1-4 horas)
  *   - services/tarifas_service.py    (horario de atencion, hora_fin > hora_inicio)
  *   - validators/evento_validator.py (cupo entero, hora_fin > hora_inicio)
  *   - validators/auth_validator.py   (contrasena: 8-128, mayuscula, minuscula,
@@ -40,8 +41,12 @@ export const assetUrl = (valor) => {
 export const HORA_ATENCION_MIN = "06:00";
 export const HORA_ATENCION_MAX = "23:00";
 
-export const DIAS_MIN_ANTICIPACION = 1;
+/** Se puede reservar hoy mismo; el límite real lo pone la tolerancia de llegada. */
+export const DIAS_MIN_ANTICIPACION = 0;
 export const DIAS_MAX_ANTICIPACION = 15;
+
+/** Minutos después del inicio en que todavía se admite una reserva. */
+export const MINUTOS_TOLERANCIA_LLEGADA = 15;
 
 export const DURACION_MIN_H = 1;
 export const DURACION_MAX_H = 4;
@@ -86,6 +91,17 @@ export const minutosDeHora = (hora) => {
 export const horaValida = (hora) => {
   const min = minutosDeHora(hora);
   return Number.isFinite(min) && hora >= HORA_ATENCION_MIN && hora <= HORA_ATENCION_MAX;
+};
+
+/**
+ * Minutos transcurridos desde el inicio del horario reservado.
+ * Es negativo cuando el horario todavía no comenzó.
+ */
+export const minutosDesdeInicio = (fecha, hora) => {
+  if (!fecha || !hora) return NaN;
+  const inicio = new Date(`${fecha}T${hora}:00`);
+  if (Number.isNaN(inicio.getTime())) return NaN;
+  return (Date.now() - inicio.getTime()) / 60000;
 };
 
 export const horaFinPosterior = (inicio, fin) => {

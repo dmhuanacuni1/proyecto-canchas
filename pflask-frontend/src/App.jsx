@@ -14,6 +14,8 @@ import UsuarioEventosPage from './pages/UsuarioEventosPage';
 import AdminEventosPage from './pages/AdminEventosPage';
 import AdminCanchasPage from './pages/AdminCanchasPage';
 import PortalPublicoPage from './pages/PortalPublicoPage';
+import MisReservasPage from './pages/MisReservasPage';
+
 
 function App() {
   return (
@@ -165,6 +167,15 @@ function App() {
         element={
           <ProtectedRoute>
             <ReservasPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/mis-reservas"
+        element={
+          <ProtectedRoute>
+            <MisReservasPage />
           </ProtectedRoute>
         }
       />

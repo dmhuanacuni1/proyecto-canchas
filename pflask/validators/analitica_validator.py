@@ -4,7 +4,7 @@ from services.analitica_service import ETIQUETA_TIPO, TIPOS_ANALISIS
 
 # Estados de reserva válidos en la base.
 ESTADOS_RESERVA = ("pendiente", "confirmada", "cancelada", "completada", "expirada")
-METODOS_PAGO = ("efectivo", "tarjeta", "transferencia", "qr")
+METODOS_PAGO = ("efectivo", "qr")
 
 
 def _lista(valor):
