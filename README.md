@@ -1,4 +1,5 @@
-# Proyecto Canchas — Iteración 1 Usuarios (Grupo 12)
+# Iteracion 1 Usuarios - Grupo12
+# Proyecto Canchas
 
 
 
@@ -47,10 +48,10 @@ Si PowerShell bloquea la activación:
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Crea el archivo `pflask/.env` y pega este contenido (pide la cadena real de conexión al equipo; no la subas al repositorio):
+Crea el archivo `pflask/.env` y pega este contenido:
 
 ```env
-DATABASE_URL=postgresql://USUARIO:CONTRASENA@HOST:5432/neondb?sslmode=require
+DATABASE_URL=postgresql://neondb_owner:npg_dpl0vIMt2BbP@ep-late-frog-be5d26ys-pooler.c-9.us-east-2.aws.neon.tech:5432/neondb?sslmode=require
 SECRET_KEY=dev-secret-canchas-local
 FRONTEND_URL=http://localhost:5173
 JWT_EXPIRES_HOURS=12
@@ -59,14 +60,14 @@ MAX_LOGIN_ATTEMPTS=5
 BLOQUEO_MINUTOS=15
 ```
 
-Crea el archivo `pflask/config/correo.env` y pega este contenido (usa una contraseña de aplicación propia; no subas credenciales reales):
+Crea el archivo `pflask/config/correo.env` y pega este contenido:
 
 ```env
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=465
-SMTP_USER=TU_CORREO@gmail.com
-SMTP_PASSWORD=TU_CONTRASENA_DE_APLICACION
-SMTP_FROM=TU_CORREO@gmail.com
+SMTP_USER=canchasrecuperar@gmail.com
+SMTP_PASSWORD=wwiy vadd ousl dmwd
+SMTP_FROM=canchasrecuperar@gmail.com
 SMTP_USE_TLS=false
 SMTP_USE_SSL=true
 FRONTEND_URL=http://localhost:5173
