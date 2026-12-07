@@ -2,7 +2,7 @@ import axiosClient from '../api/axiosClient';
 
 export const authService = {
   login: async (credentials) => {
-    const response = await axiosClient.post('/auth/login', {
+    const response = await axiosClient.post('/api/auth/login', {
       email: credentials.email,
       username: credentials.email,
       contrasena: credentials.password,
@@ -12,7 +12,7 @@ export const authService = {
   },
 
   registro: async (userData) => {
-    const response = await axiosClient.post('/auth/register', {
+    const response = await axiosClient.post('/api/auth/register', {
       nombre: userData.nombre,
       apellido: userData.apellido,
       ci: userData.ci,
@@ -26,12 +26,12 @@ export const authService = {
   },
 
   solicitarRecuperacion: async (email) => {
-    const response = await axiosClient.post('/auth/recover', { email });
+    const response = await axiosClient.post('/api/auth/recover', { email });
     return response.data;
   },
 
   restablecerContrasena: async (token, newPassword) => {
-    const response = await axiosClient.post('/auth/reset', {
+    const response = await axiosClient.post('/api/auth/reset', {
       token,
       contrasena: newPassword,
       password: newPassword,
@@ -40,12 +40,12 @@ export const authService = {
   },
 
   logout: async () => {
-    const response = await axiosClient.post('/auth/logout');
+    const response = await axiosClient.post('/api/auth/logout');
     return response.data;
   },
 
   obtenerUsuarios: async () => {
-    const response = await axiosClient.get('/admin/users');
+    const response = await axiosClient.get('/api/admin/users');
     return response.data;
   },
 
@@ -54,12 +54,12 @@ export const authService = {
   },
 
   actualizarUsuario: async (id, userData) => {
-    const response = await axiosClient.put(`/admin/users/${id}`, userData);
+    const response = await axiosClient.put(`/api/admin/users/${id}`, userData);
     return response.data;
   },
 
   eliminarUsuario: async (id) => {
-    const response = await axiosClient.delete(`/admin/users/${id}`);
+    const response = await axiosClient.delete(`/api/admin/users/${id}`);
     return response.data;
   }
 };
