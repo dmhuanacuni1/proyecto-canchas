@@ -34,3 +34,7 @@ npm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+# Vercel
+.vercel/
+.vercel
+.env*
