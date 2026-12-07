@@ -126,7 +126,7 @@ function MisReservasPage() {
       // modifique el Content-Type y rompa el archivo.
       const token = localStorage.getItem('token');
       await axios.post(
-        `http://localhost:5000/api/pagos/${idPago}/comprobante`,
+        `/api/pagos/${idPago}/comprobante`,
         formData,
         {
           headers: {

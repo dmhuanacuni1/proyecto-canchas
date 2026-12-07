@@ -368,13 +368,13 @@ function ReservasPage() {
   }, []);
 
   const cargarCategorias = () => {
-    axios.get<Categoria[]>("http://127.0.0.1:5000/api/categorias")
+    axios.get<Categoria[]>("/api/categorias")
       .then((res) => setCategorias(res.data))
       .catch((err) => console.error(err));
   };
 
   useEffect(() => {
-    axios.get<Cancha[]>("http://127.0.0.1:5000/api/canchas")
+    axios.get<Cancha[]>("/api/canchas")
       .then((res) => setCanchas(res.data))
       .catch(() => setError("No se pudo conectar con el backend. ¿Está corriendo flask run?"))
       .finally(() => setCargando(false));
@@ -384,8 +384,8 @@ function ReservasPage() {
   const cargarReservas = (filtro: "todas" | "vigentes" = filtroReservas) => {
     if (!usuario || !esCliente || !usuario.id_cliente) return;
     const url = filtro === "vigentes"
-      ? `http://127.0.0.1:5000/api/reservas/${usuario.id_cliente}/vigentes`
-      : `http://127.0.0.1:5000/api/reservas/${usuario.id_cliente}`;
+      ? `/api/reservas/${usuario.id_cliente}/vigentes`
+      : `/api/reservas/${usuario.id_cliente}`;
     axios.get<Reserva[]>(url)
       .then((res) => setReservas(res.data))
       .catch((err) => console.error(err));
@@ -410,7 +410,7 @@ function ReservasPage() {
     setCargandoSlots(true);
     axios
       .get<{ horarios: SlotHorario[] }>(
-        `http://127.0.0.1:5000/api/canchas/${idCancha}/disponibilidad` +
+        `/api/canchas/${idCancha}/disponibilidad` +
           `?fecha=${fecha}&duracion=${duracion}`
       )
       .then((res) => {
@@ -448,7 +448,7 @@ function ReservasPage() {
     setCargandoSlotsPres(true);
     axios
       .get<{ horarios: SlotHorario[] }>(
-        `http://127.0.0.1:5000/api/canchas/${id}/disponibilidad` +
+        `/api/canchas/${id}/disponibilidad` +
           `?fecha=${presFecha}&duracion=${dur}`
       )
       .then((res) => {
@@ -470,19 +470,19 @@ function ReservasPage() {
     const params = new URLSearchParams();
     if (filtroFecha) params.append("fecha", filtroFecha);
     if (filtroEstado) params.append("estado", filtroEstado);
-    axios.get<ReservaAdmin[]>(`http://127.0.0.1:5000/api/admin/reservas?${params.toString()}`)
+    axios.get<ReservaAdmin[]>(`/api/admin/reservas?${params.toString()}`)
       .then((res) => setReservasAdmin(res.data))
       .catch((err) => console.error(err));
   };
 
   const cargarClientes = () => {
-    axios.get<Cliente[]>("http://127.0.0.1:5000/api/clientes")
+    axios.get<Cliente[]>("/api/clientes")
       .then((res) => setClientes(res.data))
       .catch((err) => console.error(err));
   };
 
   const cargarBloqueos = () => {
-    axios.get<Bloqueo[]>("http://127.0.0.1:5000/api/bloqueos")
+    axios.get<Bloqueo[]>("/api/bloqueos")
       .then((res) => setBloqueos(res.data))
       .catch((err) => console.error(err));
   };
@@ -560,7 +560,7 @@ function ReservasPage() {
     setMensajeReserva({ texto: "Procesando...", tipo: "info" });
 
     try {
-      const response = await axios.post("http://127.0.0.1:5000/api/reservas", {
+      const response = await axios.post("/api/reservas", {
         id_cancha: parseInt(idCancha),
         id_cliente: usuario.id_cliente,
         fecha_reserva: fecha,
@@ -581,7 +581,7 @@ function ReservasPage() {
       if (idReserva) {
         try {
           const pago = await axios.post(
-            `http://127.0.0.1:5000/api/reservas/${idReserva}/pagar`,
+            `/api/reservas/${idReserva}/pagar`,
             { metodo_pago: metodo },
           );
           setMensajeReserva({
@@ -615,7 +615,7 @@ function ReservasPage() {
     e.preventDefault();
     if (!reservaPagando) return;
     try {
-      const r = await axios.post(`http://127.0.0.1:5000/api/reservas/${reservaPagando.id_reserva}/pagar`, {
+      const r = await axios.post(`/api/reservas/${reservaPagando.id_reserva}/pagar`, {
         metodo_pago: "qr",
       });
       alert(`✅ ${r.data.mensaje}\nMonto pagado: ${bs(Number(r.data.monto_pagado || 0))}`);
@@ -641,7 +641,7 @@ function ReservasPage() {
     e.preventDefault();
     if (!reservaCancelandoAdmin) return;
     try {
-      const r = await axios.put(`http://127.0.0.1:5000/api/admin/reservas/${reservaCancelandoAdmin.id_reserva}/cancelar-admin`, { motivo: motivoCancelacion });
+      const r = await axios.put(`/api/admin/reservas/${reservaCancelandoAdmin.id_reserva}/cancelar-admin`, { motivo: motivoCancelacion });
       alert(`✅ ${r.data.mensaje}`);
       setReservaCancelandoAdmin(null);
       setMotivoCancelacion("");
@@ -675,7 +675,7 @@ function ReservasPage() {
     }
 
     try {
-      const r = await axios.put(`http://127.0.0.1:5000/api/admin/reservas/${reservaModificandoAdmin.id_reserva}/modificar-admin`, {
+      const r = await axios.put(`/api/admin/reservas/${reservaModificandoAdmin.id_reserva}/modificar-admin`, {
         id_cancha: parseInt(modAdminIdCancha),
         fecha_reserva: modAdminFecha,
         hora_inicio: modAdminHora,
@@ -725,7 +725,7 @@ function ReservasPage() {
     }
 
     try {
-      const r = await axios.post("http://127.0.0.1:5000/api/empleado/reservas", {
+      const r = await axios.post("/api/empleado/reservas", {
         id_cancha: parseInt(presIdCancha),
         id_cliente: parseInt(presIdCliente),
         fecha_reserva: presFecha,
@@ -794,7 +794,7 @@ function ReservasPage() {
     }
 
     try {
-      const r = await axios.post("http://127.0.0.1:5000/api/admin/clientes", {
+      const r = await axios.post("/api/admin/clientes", {
         nombre: regNombre.trim(),
         apellido: regApellido.trim(),
         ci: regCi.trim(),
@@ -861,7 +861,7 @@ function ReservasPage() {
     }
 
     try {
-      const r = await axios.post("http://127.0.0.1:5000/api/admin/bloqueos", {
+      const r = await axios.post("/api/admin/bloqueos", {
         id_cancha: parseInt(bloIdCancha),
         id_administrador: usuario.id_administrador,
         fecha_inicio: bloFechaInicio,
@@ -887,7 +887,7 @@ function ReservasPage() {
   const handleEliminarBloqueo = async (id: number) => {
     if (!confirm("¿Seguro que deseas eliminar este bloqueo?")) return;
     try {
-      await axios.delete(`http://127.0.0.1:5000/api/admin/bloqueos/${id}`);
+      await axios.delete(`/api/admin/bloqueos/${id}`);
       alert("✅ Bloqueo eliminado.");
       cargarBloqueos();
     } catch (err: any) {
@@ -915,13 +915,13 @@ function ReservasPage() {
     setCatMensaje({ texto: "Guardando...", tipo: "info" });
     try {
       if (catEditando) {
-        await axios.put(`http://127.0.0.1:5000/api/admin/categorias/${catEditando.id_categoria}`, {
+        await axios.put(`/api/admin/categorias/${catEditando.id_categoria}`, {
           nombre: catFormNombre,
           descripcion: catFormDescripcion,
         });
         setCatMensaje({ texto: "✅ Categoría actualizada", tipo: "success" });
       } else {
-        await axios.post("http://127.0.0.1:5000/api/admin/categorias", {
+        await axios.post("/api/admin/categorias", {
           nombre: catFormNombre,
           descripcion: catFormDescripcion,
         });
@@ -943,7 +943,7 @@ function ReservasPage() {
   const handleEliminarCategoria = async (id: number, nombre: string) => {
     if (!confirm(`¿Eliminar la categoría "${nombre}"?`)) return;
     try {
-      await axios.delete(`http://127.0.0.1:5000/api/admin/categorias/${id}`);
+      await axios.delete(`/api/admin/categorias/${id}`);
       alert("✅ Categoría eliminada.");
       cargarCategorias();
     } catch (err: any) {

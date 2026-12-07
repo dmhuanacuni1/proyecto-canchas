@@ -19,11 +19,19 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 # Comprobantes de pago: se valida el tipo real del archivo y los 5 MB en el
 # servicio, asi que el limite de Flask es solo una red de seguridad.
-app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "uploads")
+# En Vercel el sistema de archivos es de solo lectura; se usa /tmp para que el
+# arranque no falle. Los archivos subidos ahí no persisten entre invocaciones.
+uploads_base = os.getenv("UPLOAD_FOLDER")
+if not uploads_base:
+    uploads_base = "/tmp/uploads" if os.getenv("VERCEL") else os.path.join(app.root_path, "uploads")
+app.config["UPLOAD_FOLDER"] = uploads_base
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
-os.makedirs(os.path.join(app.config["UPLOAD_FOLDER"], "comprobantes"), exist_ok=True)
-# Fotos de canchas subidas desde el panel de administración.
-os.makedirs(os.path.join(app.config["UPLOAD_FOLDER"], "canchas"), exist_ok=True)
+try:
+    os.makedirs(os.path.join(app.config["UPLOAD_FOLDER"], "comprobantes"), exist_ok=True)
+    # Fotos de canchas subidas desde el panel de administración.
+    os.makedirs(os.path.join(app.config["UPLOAD_FOLDER"], "canchas"), exist_ok=True)
+except OSError:
+    pass
 
 db.init_app(app)
 CORS(app)
