@@ -26,13 +26,48 @@ def _parsear_fechas():
     return fi_dt, ff_dt
 
 
-def _parsear_filtros():
-    """Filtros opcionales: cancha, cliente y estado."""
-    return {
+
+def _parsear_filtros(tipo=None):
+    filtros = {
         "id_cancha": request.args.get("id_cancha"),
         "id_cliente": request.args.get("id_cliente"),
         "estado": request.args.get("estado"),
+        "estado_pago": request.args.get("estado_pago"),
+        "estado_cliente": request.args.get("estado_cliente"),
     }
+
+    permitidos = {
+        "reservas": {
+            "id_cancha", "id_cliente", "estado"
+        },
+        "ocupacion": {
+            "id_cancha", "id_cliente", "estado"
+        },
+        "ingresos": {
+            "id_cancha", "id_cliente", "estado"
+        },
+        "estado_canchas": {
+            "id_cancha"
+        },
+        "control_pagos": {
+            "id_cancha", "id_cliente", "estado_pago"
+        },
+        "actividad_clientes": {
+            "id_cancha", "id_cliente",
+            "estado", "estado_cliente"
+        },
+    }
+
+    if tipo is not None:
+        for clave, valor in filtros.items():
+            if valor and clave not in permitidos.get(tipo, set()):
+                raise ValueError(
+                    f"El filtro {clave} no corresponde "
+                    f"al reporte {tipo}."
+                )
+
+    return filtros
+
 
 
 def _id_administrador_actual():
@@ -50,15 +85,26 @@ def _id_administrador_actual():
     return fila.id_administrador if fila else None
 
 
+
 def _filtros_texto(filtros):
     partes = []
-    if filtros.get("id_cancha"):
-        partes.append(f"cancha={filtros['id_cancha']}")
-    if filtros.get("id_cliente"):
-        partes.append(f"cliente={filtros['id_cliente']}")
-    if filtros.get("estado"):
-        partes.append(f"estado={filtros['estado']}")
+
+    etiquetas = {
+        "id_cancha": "cancha",
+        "id_cliente": "cliente",
+        "estado": "estado_reserva",
+        "estado_pago": "estado_pago",
+        "estado_cliente": "estado_cliente",
+    }
+
+    for clave, etiqueta in etiquetas.items():
+        valor = filtros.get(clave)
+
+        if valor:
+            partes.append(f"{etiqueta}={valor}")
+
     return ", ".join(partes)
+
 
 
 # =====================================================================
@@ -68,10 +114,14 @@ def _filtros_texto(filtros):
 @require_auth(roles=["administrador"])
 def obtener_reporte_datos(tipo):
     if tipo not in reportes_service.REPORTES:
-        return error_json("Tipo de reporte no válido. Use: reservas, ocupacion o ingresos.", codigo=400)
+        return error_json(
+            "Tipo de reporte no válido. Use: "
+            + ", ".join(reportes_service.TIPOS_REPORTE),
+            codigo=400,
+        )
     try:
         fi, ff = _parsear_fechas()
-        filtros = _parsear_filtros()
+        filtros = _parsear_filtros(tipo)
         filas = reportes_service.REPORTES[tipo](fi, ff, filtros)
 
         if not filas:
@@ -113,7 +163,11 @@ def obtener_reporte_datos(tipo):
 @require_auth(roles=["administrador"])
 def exportar_reporte(tipo):
     if tipo not in reportes_service.REPORTES:
-        return error_json("Tipo de reporte no válido. Use: reservas, ocupacion o ingresos.", codigo=400)
+        return error_json(
+            "Tipo de reporte no válido. Use: "
+            + ", ".join(reportes_service.TIPOS_REPORTE),
+            codigo=400,
+        )
 
     formato = request.args.get("formato", "pdf").lower()
     if formato not in ("pdf", "excel"):
@@ -121,36 +175,36 @@ def exportar_reporte(tipo):
 
     try:
         fi, ff = _parsear_fechas()
-        filtros = _parsear_filtros()
+        filtros = _parsear_filtros(tipo)
         filas = reportes_service.REPORTES[tipo](fi, ff, filtros)
 
         if not filas:
             return error_json("sin datos", codigo=404)
 
         filtros_txt = _filtros_texto(filtros)
+        sufijo = f"_{filtros_txt.replace('=', '').replace(', ', '_')}" if filtros_txt else ""
+        if formato == "excel":
+            buffer = exportar_excel(tipo, filas, fi.isoformat(), ff.isoformat())
+            extension = "xlsx"
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            buffer = exportar_pdf(tipo, filas, fi.isoformat(), ff.isoformat())
+            extension = "pdf"
+            mime = "application/pdf"
+
+        respuesta = send_file(
+            buffer,
+            as_attachment=True,
+            download_name=f"reporte_{tipo}_{fi}_{ff}{sufijo}.{extension}",
+            mimetype=mime,
+        )
         reportes_service.registrar_generacion(
             tipo,
             _id_administrador_actual(),
             f"exportacion {formato} | {fi.isoformat()} a {ff.isoformat()}"
             + (f" | {filtros_txt}" if filtros_txt else ""),
         )
-
-        sufijo = f"_{filtros_txt.replace('=', '').replace(', ', '_')}" if filtros_txt else ""
-        if formato == "excel":
-            buffer = exportar_excel(tipo, filas, fi.isoformat(), ff.isoformat())
-            return send_file(
-                buffer,
-                as_attachment=True,
-                download_name=f"reporte_{tipo}_{fi}_{ff}{sufijo}.xlsx",
-                mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
-        buffer = exportar_pdf(tipo, filas, fi.isoformat(), ff.isoformat())
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name=f"reporte_{tipo}_{fi}_{ff}{sufijo}.pdf",
-            mimetype="application/pdf",
-        )
+        return respuesta
     except ValueError as e:
         return error_json(str(e), codigo=400)
     except Exception as e:
@@ -158,11 +212,30 @@ def exportar_reporte(tipo):
         return error_json("Error interno al exportar el reporte.", str(e), 500)
 
 
+
 @reportes_bp.get("/tipos")
 @require_auth(roles=["administrador"])
 def listar_tipos():
+
+    estados_pago = {
+        "pendiente": "Pendiente",
+        "pendiente_validacion": "Pendiente de validación",
+        "aprobado": "Aprobado",
+        "rechazado": "Rechazado",
+        "expirado": "Expirado",
+        "devuelto": "Devuelto",
+    }
+
+    estados_cliente = {
+        "activo": "Activo",
+        "inactivo": "Inactivo",
+    }
+
     return jsonify({
-        "tipos": list(reportes_service.TIPOS_REPORTE),
+        "tipos": list(
+            reportes_service.TIPOS_REPORTE
+        ),
+
         "estados": [
             {
                 "valor": estado,
@@ -170,7 +243,25 @@ def listar_tipos():
             }
             for estado in reportes_service.ESTADOS_REPORTE
         ],
+
+        "estados_pago": [
+            {
+                "valor": valor,
+                "etiqueta": etiqueta,
+            }
+            for valor, etiqueta in estados_pago.items()
+        ],
+
+        "estados_cliente": [
+            {
+                "valor": valor,
+                "etiqueta": etiqueta,
+            }
+            for valor, etiqueta in estados_cliente.items()
+        ],
+
     }), 200
+
 
 
 # =====================================================================
